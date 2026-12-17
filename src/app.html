@@ -72,6 +72,8 @@ main{padding-top:12px}
 .rel{font-weight:800;color:#a7efff;font-size:14px;margin:4px 0}.rel.in{color:#ffb4ae}.rel.past{color:var(--muted);font-weight:600}
 .eta{border-bottom:1px solid var(--border);padding-bottom:10px;margin-bottom:10px}
 .etahead{font-size:19px;font-weight:800;color:#a7efff;margin-bottom:4px}.etarow{margin:6px 0}.etarow b{font-size:17px}
+.xover{font-size:13px;font-weight:700;color:#bfe9c9;background:#15302a;border-left:3px solid #4fd39a;padding:6px 9px;border-radius:0 7px 7px 0;margin:6px 0}
+.xover.none{color:#ffd2a4;background:#2d2418;border-left-color:#f3c548}
 .grouphead{font-size:14px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:14px 0 4px}
 .other summary{cursor:pointer;color:var(--muted);font-size:13px;padding:6px 0}
 details.sec{border:1px solid var(--border);border-radius:12px;margin:8px 0;background:var(--panel)}
@@ -122,6 +124,7 @@ footer{color:var(--muted);font-size:12px;padding:16px 0 40px;border-top:1px soli
   <div class="rows">
    <div class="seg" role="group" aria-label="Trip" id="tripSeg"></div>
    <div class="seg" role="group" aria-label="Direction" id="dirSeg"></div>
+   <div class="seg hidden" role="group" aria-label="Road I'm on" id="onSeg"></div>
    <div class="meta"><span id="routeLine"></span><span id="updatedLine">Loading…</span></div>
   </div>
  </div>
@@ -190,7 +193,7 @@ footer{color:var(--muted);font-size:12px;padding:16px 0 40px;border-top:1px soli
 
 <script>
 'use strict';
-const APP_VERSION='4.10';
+const APP_VERSION='4.11';
 // [road, FDOT id, description, direction, lat, lon, image channel] — backup copy of FDOT's FL511 camera layer.
 const BAKED=__CAMERAS__;
 const BAKED_DATE='Nov 24, 2026';
@@ -237,7 +240,7 @@ const DIRWORD={N:'northbound',S:'southbound',E:'eastbound',W:'westbound'};
 const $=id=>document.getElementById(id);
 const store={get(k,d){try{const v=localStorage.getItem(k);return v===null?d:v}catch(e){return d}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
 
-const state={trip:store.get('trip','commute'),dir:store.get('dir','go'),road:store.get('road','I95'),
+const state={on:store.get('on','both'),trip:store.get('trip','commute'),dir:store.get('dir','go'),road:store.get('road','I95'),
  cams:[],camSource:'',incidents:null,incError:'',incAt:0,imgStamp:Date.now(),open:{}};
 if(!TRIPS[state.trip])state.trip='commute';
 // Cameras whose image fails to load are hidden for 6 hours, then retried.
@@ -464,7 +467,7 @@ function renderMe(t,dir,me){const box=$('meCard');box.replaceChildren();
  const row=el('div',{class:'actions'});
  row.append(el('button',{type:'button',text:state.me?'📍 Update with my location':'📍 Use my location once',onclick:locateOnce}));
  const sel=el('select',{'aria-label':'Pick the mile marker or camera you are near'});sel.append(el('option',{value:'',text:'…or pick where you are'}));
- const cams=t.legs.flatMap(l=>camsFor(t,l.road)).sort((a,b)=>{const pa=t.pos(a.road,a.lat,a.lon),pb=t.pos(b.road,b.lat,b.lon);return increasing(t,dir)?pa-pb:pb-pa;});
+ const cams=viewRoads(t).flatMap(r=>camsFor(t,r)).sort((a,b)=>{const pa=t.pos(a.road,a.lat,a.lon),pb=t.pos(b.road,b.lat,b.lon);return increasing(t,dir)?pa-pb:pb-pa;});
  const seen=new Set();
  for(const c of cams){const mm=mmOf(c);const k=c.road+'|'+(mm!=null?Math.round(mm):c.desc);if(seen.has(k))continue;seen.add(k);
   sel.append(el('option',{value:c.key,text:(mm!=null?`MM ${Math.round(mm)} · `:'')+`${ROADS[c.road].label} · ${c.desc}`}));}
@@ -473,6 +476,50 @@ function renderMe(t,dir,me){const box=$('meCard');box.replaceChildren();
  if(me&&!me.off)row.append(el('button',{type:'button',text:'Cameras near me',onclick:()=>jumpTo(me.road,me.sec)}));
  if(state.me)row.append(el('button',{type:'button',text:'Clear',onclick:()=>{state.me=null;state.meMsg='';render();}}));
  box.append(row);if(state.meMsg)box.append(el('p',{class:'status',text:state.meMsg}));}
+
+/* ---------- 'I'm on' road + crossovers ---------- */
+function onRoadOf(t){return t.parallel&&state.on!=='both'&&t.legs.some(l=>l.road===state.on)?state.on:null;}
+function viewRoads(t){const r=onRoadOf(t);return r?[r]:t.legs.map(l=>l.road);}
+function exitOn(stop,road){const m=(road==='I95'?/I-95 Exit (\d+)/:/Tpk Exit (\d+)/).exec(stop.ex||'');return m?'Exit '+m[1]:'';}
+function mePosOn(t,road){return state.me&&state.meOn?t.pos(road,state.me.lat,state.me.lon):null;}
+// Last place to switch roads before you reach this problem (and still ahead of you, if your spot is set).
+function crossoverBefore(t,dir,i){
+ const inc=increasing(t,dir),mp=mePosOn(t,i.road);
+ const tp=t.pos(i.road,i.tail[1],i.tail[0]),reach=inc?Math.min(tp,i.pos):Math.max(tp,i.pos);
+ const cand=inc?t.stops.slice(0,-1):t.stops.slice(1); // the origin counts, the destination doesn't
+ const xs=cand.filter(s=>inc?s.pos<reach-0.003&&(mp==null||s.pos>mp):s.pos>reach+0.003&&(mp==null||s.pos<mp));
+ if(!xs.length)return null;return xs.reduce((a,b)=>inc?(b.pos>a.pos?b:a):(b.pos<a.pos?b:a));}
+function pastStop(t,dir,pos,stop){return increasing(t,dir)?pos>stop.pos:pos<stop.pos;}
+function roadBeyond(t,dir,road,stop){const L=(state.aheadAll||[]).filter(x=>x.road===road&&pastStop(t,dir,x.pos,stop));
+ return {n:L.length,delay:L.reduce((a,x)=>a+x.delayMin,0),closures:L.filter(x=>x.closed).length,sev:L.reduce((m,x)=>Math.max(m,x.sev),0)};}
+function beyondText(b,road){return `${ROADS[road].label} past there: `+(b.n?`${b.n} problem${b.n>1?'s':''}, ≈ ${b.delay} min`+(b.closures?` (${b.closures} closure${b.closures>1?'s':''})`:''):'clear');}
+function milesToStop(t,road,stop){if(!state.meOn||!state.meRel)return null;const cs=camsFor(t,road);if(!cs.length)return null;
+ const c=cs.reduce((a,b)=>Math.abs(b.lat-stop.pos)<Math.abs(a.lat-stop.pos)?b:a);const a=alongMi(t,road,c.lon,c.lat);
+ const m=(state.meRel.by[road]||{}).mi;return a&&m!=null?Math.abs(a.mi-m):null;}
+function crossLine(t,dir,i){if(!t.parallel)return null;const other=t.legs.map(l=>l.road).find(r=>r!==i.road);const x=crossoverBefore(t,dir,i);
+ if(!x)return el('div',{class:'xover none',text:`↪ No crossover left before this one on ${ROADS[i.road].label}.`});
+ const mi=milesToStop(t,i.road,x);
+ return el('div',{class:'xover',text:`↪ Last place to switch before it: ${x.name} (${ROADS[i.road].label} ${exitOn(x,i.road)} → ${ROADS[other].label} ${exitOn(x,other)})`+(mi!=null?` · ${mi<10?mi.toFixed(1):Math.round(mi)} mi ahead`:'')+` · ${beyondText(roadBeyond(t,dir,other,x),other)}`});}
+function renderOnRoad(t,dir,have,vAhead,R){
+ const box=$('summary');box.className='card summary';const other=t.legs.map(l=>l.road).find(r=>r!==R);
+ if(!store.get('tt-key','')){box.replaceChildren(el('h2',{text:`Cameras ready for ${ROADS[R].label}`}),el('p',{text:'Add a free TomTom key in Settings to get delay alerts.'}));return;}
+ if(state.incError&&!have){box.classList.add('warn');box.replaceChildren(el('h2',{text:'Delays unavailable'}),el('p',{text:state.incError}));return;}
+ if(!have){box.replaceChildren(el('h2',{text:'Checking reported delays…'}));return;}
+ const inc=increasing(t,dir);const real=vAhead.filter(i=>i.sev>=1).sort((a,b)=>inc?a.pos-b.pos:b.pos-a.pos);
+ if(!real.length){box.classList.add('ok');const ob=roadBeyond(t,dir,other,{pos:inc?-1e9:1e9});
+  box.replaceChildren(el('h2',{text:`${ROADS[R].label} looks clear ahead`}),el('p',{class:'small',text:'No significant problems reported on your road in your direction.'+(ob.n?` (${ROADS[other].label} has ${ob.n} problem${ob.n>1?'s':''}, ≈ ${ob.delay} min.)`:'')}));return;}
+ const n=real[0];const worst=real.reduce((m,i)=>Math.max(m,i.sev),0);box.classList.add(worst===2?'bad':'warn');
+ const what=(n.closed?'Road closed':CAT[n.cat]||'Problem')+(n.delayMin?`, ≈ ${n.delayMin} min`:'');const near=nearestCam(t,R,n.head,travelDir(t,dir,R));const mm=near?mmOf(near.c):null;
+ const dist=n.rel&&n.rel.near>0.3?` · ${n.rel.near<10?n.rel.near.toFixed(1):Math.round(n.rel.near)} mi ahead`:'';
+ const h=[el('h2',{text:`Next trouble on ${ROADS[R].label}: ${what}`}),el('p',{text:`${mm!=null?'Near MM '+Math.round(mm):near?'Near '+near.c.desc:''}${dist}${n.ageMin!=null?` · started ${ago(n.ageMin)}`:''}`})];
+ const x=crossoverBefore(t,dir,n);
+ if(!x)h.push(el('p',{class:'note warnnote',text:`No crossover left before it. You will have to go through this one on ${ROADS[R].label}.`}));
+ else{const mine=roadBeyond(t,dir,R,x),theirs=roadBeyond(t,dir,other,x);const cost=theirs.delay+theirs.closures*20+(x.sw||8),stay=mine.delay+mine.closures*20;
+  const mi=milesToStop(t,R,x);
+  h.push(el('p',{class:'note',text:`↪ Last place to switch: ${x.name}: take ${ROADS[R].label} ${exitOn(x,R)}, cross to ${ROADS[other].label} ${exitOn(x,other)}`+(mi!=null?` (${mi<10?mi.toFixed(1):Math.round(mi)} mi ahead)`:'')+'.'}),
+   el('p',{text:stay>cost+3?`Switching looks worth it: ${ROADS[R].label} past there ≈ ${stay} min of delay vs ${ROADS[other].label} ≈ ${theirs.delay} min + about ${x.sw||8} min to cross over.`:`Probably not worth switching: ${beyondText(theirs,other)}, and crossing over takes about ${x.sw||8} min.`}));}
+ if(real.length>1)h.push(el('p',{class:'small',text:`${real.length-1} more problem${real.length>2?'s':''} further along ${ROADS[R].label}. See the cards below.`}));
+ box.replaceChildren(...h);}
 
 /* ---------- ETA: miles left at highway speed + reported delays still ahead ---------- */
 const SPEED={I95:65,TPK:68,JTB:55};
@@ -498,7 +545,7 @@ function etaBlock(t,dir,me,incs,have){
  const note=(e)=>`${Math.round(e.miles)} mi at highway speed (${hm(e.driveMin)})`+(have?` + ${e.delayMin} min of reported delays ahead`:' (no delay data yet)')+(e.closures?` + ${e.closures} closure${e.closures>1?'s':''} with unknown delay`:'');
  if(t.parallel){
   box.append(el('div',{class:'etahead',text:`🕒 Time to ${dest}${me&&!me.off?' from where you are':''}`}));
-  for(const r of t.legs.map(l=>l.road)){const e=eta(t,dir,[r],me,incs);
+  for(const r of viewRoads(t)){const e=eta(t,dir,[r],me,incs);
    box.append(el('div',{class:'etarow'},el('b',{text:`${ROADS[r].label}: ≈ ${hm(e.total)}`}),el('span',{text:` · arrive ≈ ${clock(e.total)}`}),el('div',{class:'small',text:note(e)})));}
  }else{const e=eta(t,dir,t.legs.map(l=>l.road),me,incs);
   box.append(el('div',{class:'etahead',text:`🕒 About ${hm(e.total)} to ${dest} · arrive ≈ ${clock(e.total)}`}),
@@ -527,16 +574,26 @@ function render(){
  updateMeta();
 
  const roads=t.legs.map(l=>l.road);
+ const onRoad=onRoadOf(t),vis=r=>!onRoad||r===onRoad;
+ $('onSeg').classList.toggle('hidden',!t.parallel);
+ if(t.parallel)$('onSeg').replaceChildren(...['both',...roads].map(r=>el('button',{type:'button','aria-pressed':String((onRoad||'both')===r),text:r==='both'?'Both roads':'On '+ROADS[r].label,
+  onclick:()=>{state.on=r;store.set('on',r);if(r!=='both'){state.road=r;store.set('road',r);}render();}})));
+ if(onRoad)$('routeLine').textContent=t.route+' · on '+ROADS[onRoad].label;
  const have=key&&state.incidents&&state.incidents.trip===t.id;
  const incs=have?state.incidents.list.map(r=>analyze(r,t)).filter(Boolean):[];
  const mine=(i)=>!i.dir||i.dir===travelDir(t,dir,i.road);
  const quiet=i=>i.unconfirmed||i.minor;
  const ahead=incs.filter(i=>mine(i)&&!quiet(i)),other=incs.filter(i=>!mine(i)&&!quiet(i)),maybe=incs.filter(i=>mine(i)&&quiet(i));
- const me=meInfo(t),meOn=!!(me&&!me.off);
+ let me=meInfo(t);
+ if(me&&onRoad){const b=me.by[onRoad];if(b){const nc=nearestCam(t,onRoad,[state.me.lon,state.me.lat],'');
+  me={...me,road:onRoad,mi:b.mi,offKm:b.offKm,off:b.offKm>3,sec:sectionIndex(t,t.pos(onRoad,state.me.lat,state.me.lon)),mm:nc?mmOf(nc.c):null,nearDesc:nc?nc.c.desc:''};}}
+ const meOn=!!(me&&!me.off);state.meOn=meOn;state.meRel=me;
  for(const i of incs)i.rel=meOn?relTo(t,dir,i,me):null;
  const behindMe=i=>i.rel&&i.far<-0.3;
  for(const i of incs)if(i.rel){i.far=i.rel.far;i.near=i.rel.near;}
  const passed=ahead.filter(behindMe);const aheadNow=ahead.filter(i=>!behindMe(i));
+ state.aheadAll=aheadNow;
+ const vAhead=aheadNow.filter(i=>vis(i.road)),vPassed=passed.filter(i=>vis(i.road)),vMaybe=maybe.filter(i=>vis(i.road)),vOther=other.filter(i=>vis(i.road));
  renderMe(t,dir,me);
  const order=sectionOrder(t,dir);
  const meSec=meOn?me.sec:null,isPast=s=>meSec!=null&&(increasing(t,dir)?s<meSec:s>meSec);
@@ -544,11 +601,12 @@ function render(){
  const sev={};for(const r of roads){sev[r]=Array(t.stops.length-1).fill(have?0:-1);}
  for(const i of aheadNow){sev[i.road][i.sec]=Math.max(sev[i.road][i.sec],i.sev);}
 
- renderSummary(t,dir,have,aheadNow,sev,roads);
+ if(onRoad)renderOnRoad(t,dir,have,vAhead,onRoad);else renderSummary(t,dir,have,aheadNow,sev,roads);
  $('summary').prepend(etaBlock(t,dir,me,incs,have));
  // strip
  const strip=$('strip');strip.replaceChildren();
  for(const r of roads){
+  if(!vis(r))continue;
   if(!t.parallel&&r!=='I95')continue; // series trip: one combined row
   const row=el('div',{class:'striprow'},el('span',{class:'lbl',text:t.parallel?ROADS[r].label:'Route'}));
   const cells=el('div',{class:'cells'});
@@ -567,7 +625,7 @@ function render(){
   const mePct=frac(me.road,state.me.lat,state.me.lon);
   const track=el('div',{class:'track',role:'img','aria-label':`You are about ${Math.round(mePct)}% of the way along this route`});
   track.append(el('div',{class:'fill',style:`width:${mePct}%`}));
-  for(const i of aheadNow)if(i.sev>=1){const pc=frac(i.road,i.head[1],i.head[0]);track.append(el('div',{class:'tick s'+i.sev,style:`left:${pc}%`,title:CAT[i.cat]||'Problem'}));}
+  for(const i of vAhead)if(i.sev>=1){const pc=frac(i.road,i.head[1],i.head[0]);track.append(el('div',{class:'tick s'+i.sev,style:`left:${pc}%`,title:CAT[i.cat]||'Problem'}));}
   track.append(el('div',{class:'pin',style:`left:${mePct}%`,text:'▶'}));
   strip.append(el('div',{class:'striprow trackrow'},el('span',{class:'lbl',text:'You'}),track));
   strip.querySelectorAll('.cells').forEach(c=>c.append(el('div',{class:'youline',style:`left:${mePct}%`})));
@@ -583,7 +641,7 @@ function render(){
  else if(state.incError){list.append(el('p',{class:'status',text:state.incError}));}
  else if(!have){list.append(el('p',{class:'small',text:'Loading reported delays…'}));}
  else{
-  const sorted=aheadNow.slice().sort((a,b)=>increasing(t,dir)?a.pos-b.pos:b.pos-a.pos);
+  const sorted=vAhead.slice().sort((a,b)=>increasing(t,dir)?a.pos-b.pos:b.pos-a.pos);
   // Several reports at the same spot (same road, direction and closest camera) become one card.
   const groups=new Map();
   for(const i of sorted){const nc=nearestCam(t,i.road,i.head,travelDir(t,dir,i.road));const k=`${i.road}|${i.dir}|${nc?nc.c.key:i.pos.toFixed(2)}`;
@@ -594,9 +652,9 @@ function render(){
   if(!sorted.length)list.append(el('p',{text:'No problems that matter in your direction right now.'}));
   if(look.length){list.append(el('h3',{class:'grouphead',text:'Needs a look: big, new or getting worse'}));for(const i of look)list.append(incCard(t,dir,i));}
   if(slow.length){list.append(el('h3',{class:'grouphead',text:look.length?'Other slowdowns':'Slowdowns'}));for(const i of slow)list.append(incCard(t,dir,i));}
-  if(passed.length){const d=el('details',{class:'other'},el('summary',{text:`${passed.length} already behind you`}));for(const i of passed)d.append(incCard(t,dir,i));list.append(d);}
-  if(maybe.length){const d=el('details',{class:'other'},el('summary',{text:`${maybe.length} minor or background (shoulder breakdowns, old incidents with no real delay, ramps, planned work)`}));for(const i of maybe)d.append(incCard(t,dir,i));list.append(d);}
-  if(other.length){const d=el('details',{class:'other'},el('summary',{text:`${other.length} reported on the other side of the road`}));for(const i of other)d.append(incCard(t,dir,i,true));list.append(d);}
+  if(vPassed.length){const d=el('details',{class:'other'},el('summary',{text:`${vPassed.length} already behind you`}));for(const i of vPassed)d.append(incCard(t,dir,i));list.append(d);}
+  if(vMaybe.length){const d=el('details',{class:'other'},el('summary',{text:`${vMaybe.length} minor or background (shoulder breakdowns, old incidents with no real delay, ramps, planned work)`}));for(const i of vMaybe)d.append(incCard(t,dir,i));list.append(d);}
+  if(vOther.length){const d=el('details',{class:'other'},el('summary',{text:`${vOther.length} reported on the other side of the road`}));for(const i of vOther)d.append(incCard(t,dir,i,true));list.append(d);}
  }
  renderCams(t,dir,roads,sev,have);
 }
@@ -610,6 +668,7 @@ function incCard(t,dir,i,otherSide){
  card.append(el('h3',{text:`${type} · ${ROADS[i.road].label}${i.dir?' '+DIRWORD[i.dir]:''}`}));
  const where=[i.p.from&&i.p.to?`${i.p.from} → ${i.p.to}`:(i.p.from||i.p.to||''),mm?`near MM ${mm}`:'' ].filter(Boolean).join(' · ');
  card.append(el('div',{class:'where',text:where||(near?`Near ${near.c.desc}`:'')}));
+ if(!otherSide&&!i.unconfirmed&&!i.minor&&!(i.rel&&i.rel.far<-0.3)){const xl=crossLine(t,dir,i);if(xl)card.append(xl);}
  if(i.rel&&!otherSide){const n=i.rel.near,f=i.rel.far;
   if(f<-0.3)card.append(el('div',{class:'rel past',text:'Behind you'}));
   else if(n<=0.3)card.append(el('div',{class:'rel in',text:'📍 You are at or in this one now'}));
@@ -694,7 +753,8 @@ function renderSummary(t,dir,have,ahead,sev,roads){
 
 function renderCams(t,dir,roads,sev,have){
  const roadSeg=$('roadSeg');
- if(t.parallel){roadSeg.classList.remove('hidden');if(!roads.includes(state.road))state.road=roads[0];
+ if(t.parallel&&onRoadOf(t)){roadSeg.classList.add('hidden');state.road=onRoadOf(t);}
+ else if(t.parallel){roadSeg.classList.remove('hidden');if(!roads.includes(state.road))state.road=roads[0];
   roadSeg.replaceChildren(...roads.map(r=>el('button',{type:'button','aria-pressed':String(r===state.road),text:ROADS[r].label,onclick:()=>{state.road=r;store.set('road',r);render();}})));}
  else roadSeg.classList.add('hidden');
  $('camSource').textContent=state.camSource;

@@ -80,10 +80,10 @@ main{padding-top:12px}
 .etahead{font-size:19px;font-weight:800;color:#a7efff;margin-bottom:4px}.etarow{margin:6px 0}.etarow b{font-size:17px}
 .xover{font-size:13px;font-weight:700;color:#bfe9c9;background:#15302a;border-left:3px solid #4fd39a;padding:6px 9px;border-radius:0 7px 7px 0;margin:6px 0}
 .xover.none{color:#ffd2a4;background:#2d2418;border-left-color:#f3c548}
-.breakrow{margin-top:-2px}.breaks{position:relative;height:20px}.breaks.two{height:34px}
-.breaks span{position:absolute;top:4px;transform:translateX(-50%);font-size:11px;font-weight:700;color:#c6d3e4;white-space:nowrap;line-height:1.2}
-.breaks.two span{font-size:10px}.breaks span.low{top:19px}.breaks span.first{transform:none}.breaks span.last{transform:translateX(-100%)}
-.breaks .tickmark{position:absolute;top:0;width:1px;height:5px;background:#8fa3bd}.breaks.two .tickmark{height:5px}
+.breakrow{margin-bottom:-2px}.breaks{position:relative;height:22px}.breaks.two{height:36px}
+.breaks span{position:absolute;top:0;transform:translateX(-50%);font-size:11px;font-weight:700;color:#c6d3e4;white-space:nowrap;line-height:1.2}
+.breaks.two span{font-size:10px}.breaks span.low{top:15px}.breaks span.first{transform:none}.breaks span.last{transform:translateX(-100%)}
+.breaks .tickmark{position:absolute;bottom:0;width:1px;height:5px;background:#8fa3bd}.breaks.two .tickmark{height:5px}
 .grouphead{font-size:14px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:14px 0 4px}
 .other summary{cursor:pointer;color:var(--muted);font-size:13px;padding:6px 0}
 details.sec{border:1px solid var(--border);border-radius:12px;margin:8px 0;background:var(--panel)}
@@ -204,7 +204,7 @@ footer{color:var(--muted);font-size:12px;padding:16px 0 40px;border-top:1px soli
 
 <script>
 'use strict';
-const APP_VERSION='4.21';
+const APP_VERSION='4.22';
 // [road, FDOT id, description, direction, lat, lon, image channel] — backup copy of FDOT's FL511 camera layer.
 const BAKED=__CAMERAS__;
 const BAKED_DATE='Nov 24, 2026';
@@ -691,7 +691,7 @@ function render(){
   for(let k=1;k<n;k++){const st=t.stops[inc?k:n-k];const sp=el('span',{text:st.short||st.name,title:st.name+(st.ex?' · '+st.ex:'')});
    sp.style.left=(k/n*100)+'%';if(n>7&&!(k%2))sp.classList.add('low');
    labs.append(el('i',{class:'tickmark',style:`left:${k/n*100}%`}),sp);}
-  strip.append(el('div',{class:'striprow breakrow'},el('span',{class:'lbl'}),labs));
+  strip.prepend(el('div',{class:'striprow breakrow'},el('span',{class:'lbl'}),labs)); // above the blocks, so the You bar can't push it down
   const a0=t.stops[inc?0:n],a1=t.stops[inc?n:0];
   strip.append(el('div',{class:'stops'},el('span',{text:'Start: '+a0.name}),el('span',{text:'→'}),el('span',{text:'End: '+a1.name})));}
  $('tripNotes').replaceChildren(...t.notes.map(n=>el('p',{class:'note'+(n.startsWith('Turnpike has no exits')?' warnnote':''),text:n})));

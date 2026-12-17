@@ -85,6 +85,8 @@ main{padding-top:12px}
 .breaks.two span{font-size:10px}.breaks span.low{top:15px}.breaks span.first{transform:none}.breaks span.last{transform:translateX(-100%)}
 .breaks .tickmark{position:absolute;bottom:0;width:1px;height:5px;background:#8fa3bd}.breaks.two .tickmark{height:5px}
 .follow{display:flex;gap:8px;align-items:center;font-size:14px;color:#c6d3e4;margin-top:10px}.follow input{width:20px;height:20px}
+.planc{border-left:5px solid var(--red)}.pc{border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin:10px 0;background:var(--panel2)}
+.pctime{font-size:17px;font-weight:800;color:#a7efff;margin:4px 0}.actions button.quiet{background:transparent;border-color:var(--border);color:var(--muted);font-weight:600}
 .grouphead{font-size:14px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:14px 0 4px}
 .other summary{cursor:pointer;color:var(--muted);font-size:13px;padding:6px 0}
 details.sec{border:1px solid var(--border);border-radius:12px;margin:8px 0;background:var(--panel)}
@@ -154,6 +156,8 @@ footer{color:var(--muted);font-size:12px;padding:16px 0 40px;border-top:1px soli
 
 
 
+ <section class="card hidden planc" id="planC"></section>
+
  <section class="card" id="incCard">
   <h2 id="incTitle">Reported problems</h2>
   <div id="incList"></div>
@@ -205,7 +209,7 @@ footer{color:var(--muted);font-size:12px;padding:16px 0 40px;border-top:1px soli
 
 <script>
 'use strict';
-const APP_VERSION='4.25';
+const APP_VERSION='4.26';
 // [road, FDOT id, description, direction, lat, lon, image channel] — backup copy of FDOT's FL511 camera layer.
 const BAKED=__CAMERAS__;
 const BAKED_DATE='Nov 24, 2026';
@@ -545,6 +549,63 @@ function renderMe(t,dir,me){const box=$('meCard');box.replaceChildren();
  fl.append(cb,document.createTextNode(' Keep my spot updated (about every minute, only while the app is open)'));box.append(fl);
  if(state.meMsg)box.append(el('p',{class:'status',text:state.meMsg}));}
 
+/* ---------- Plan C: both highways closed (commute only) ---------- */
+// Shown only when I-95 and the Turnpike both have a closure or major delay in the same stretch ahead,
+// or when opened by hand. Drive times come from TomTom routing (same key), checked only while it's open.
+const PLANC={
+ ends:{north:{q:'Gatlin Blvd & I-95, Port St. Lucie, FL',pos:[27.2830,-80.4200]},south:{q:'Gateway Blvd & I-95, Boynton Beach, FL',pos:[26.5560,-80.0710]}},
+ routes:[
+  {id:'farm',name:'Farm roads: Allapattah → Bee Line → Military Trail',
+   note:'Two-lane and rural for long stretches; trucks on the Bee Line. A crash out there stops you too.',
+   via:['SW Martin Hwy & SW Allapattah Rd, Palm City, FL','SW Warfield Blvd & SW Allapattah Rd, Indiantown, FL','Beeline Hwy & N Military Trl, Riviera Beach, FL'],
+   approx:[[27.1590,-80.5370],[27.0450,-80.4700],[26.7930,-80.1170]]},
+  {id:'us1',name:'Coastal: US-1 the whole way',
+   note:'Lots of stoplights, and it fills up fast when both highways are shut.',
+   via:['US Hwy 1 & SE Indian St, Stuart, FL','US Hwy 1 & W Indiantown Rd, Jupiter, FL','N Federal Hwy & E Boynton Beach Blvd, Boynton Beach, FL'],
+   approx:[[27.1700,-80.2380],[26.9340,-80.0950],[26.5250,-80.0590]]}]};
+state.planCOpen=false;state.planCData=null;state.planCAt=0;
+function bothClosed(t,dir,aheadAll){if(!t.parallel)return false;const bad=aheadAll.filter(i=>i.closed||i.sev===2);
+ for(const a of bad.filter(i=>i.road==='I95'))for(const b of bad.filter(i=>i.road==='TPK'))if(a.sec===b.sec&&(a.closed||b.closed||a.delayMin+b.delayMin>=40))return true;
+ return bad.some(i=>i.road==='I95'&&i.closed)&&bad.some(i=>i.road==='TPK'&&i.closed);}
+async function geocode(q,key,fallback){let cache={};try{cache=JSON.parse(store.get('geo-v1','{}'));}catch(e){}
+ if(cache[q])return cache[q];
+ try{const r=await fetch(`https://api.tomtom.com/search/2/geocode/${encodeURIComponent(q)}.json?key=${encodeURIComponent(key)}&limit=1&countrySet=US&lat=27.0&lon=-80.25&radius=120000`);
+  const j=await r.json();const p=j.results&&j.results[0]&&j.results[0].position;
+  if(p&&isFinite(p.lat)){cache[q]=[p.lat,p.lon];store.set('geo-v1',JSON.stringify(cache));return cache[q];}}catch(e){}
+ return fallback;}
+async function routeTime(pts,key){const path=pts.map(p=>p[0].toFixed(5)+','+p[1].toFixed(5)).join(':');
+ const r=await fetch(`https://api.tomtom.com/routing/1/calculateRoute/${path}/json?key=${encodeURIComponent(key)}&traffic=true&travelMode=car&routeType=fastest`);
+ if(!r.ok)throw Error('TomTom routing error '+r.status);const s=(await r.json()).routes[0].summary;
+ return {min:Math.round(s.travelTimeInSeconds/60),delay:Math.round((s.trafficDelayInSeconds||0)/60),mi:s.lengthInMeters/1609.34};}
+async function loadPlanC(){const key=store.get('tt-key','');if(!key)return;const t=trip();if(!t.parallel)return;
+ const goSouth=!increasing(t,state.dir),a=goSouth?PLANC.ends.north:PLANC.ends.south,b=goSouth?PLANC.ends.south:PLANC.ends.north;
+ const out={dir:state.dir,rows:[]};
+ try{out.hwy=await routeTime([a.pos,b.pos],key);}catch(e){out.err=e.message;}
+ for(const r of PLANC.routes){try{let via=await Promise.all(r.via.map((q,k)=>geocode(q,key,r.approx[k])));if(!goSouth)via=via.reverse();
+   out.rows.push({r,...await routeTime([a.pos,...via,b.pos],key)});}catch(e){out.rows.push({r,err:e.message});}}
+ state.planCData=out;state.planCAt=Date.now();renderPlanC();}
+function gmaps(r,dir){const t=trip(),goSouth=!increasing(t,dir),via=goSouth?r.via:r.via.slice().reverse();
+ const dest=(goSouth?PLANC.ends.south:PLANC.ends.north).q;
+ return 'https://www.google.com/maps/dir/?api=1&travelmode=driving&destination='+encodeURIComponent(dest)+'&waypoints='+encodeURIComponent(via.join('|'));}
+function renderPlanC(auto){const t=trip(),box=$('planC');
+ if(!t.parallel||(!state.planCOpen&&!state.planCAuto)){box.classList.add('hidden');return;}
+ box.classList.remove('hidden');box.replaceChildren();
+ box.append(el('h2',{text:state.planCAuto?'🚨 Both highways look blocked: backup routes':'Backup routes (if both highways are closed)'}));
+ const d=state.planCData;
+ if(!store.get('tt-key',''))box.append(el('p',{class:'small',text:'Add your TomTom key in Settings to get live drive times. The Google Maps buttons work without it.'}));
+ else if(!d||d.dir!==state.dir)box.append(el('p',{class:'small',text:'Checking live drive times…'}));
+ else if(d.hwy)box.append(el('p',{class:'small',text:`For comparison, the fastest route right now (highways if open): ≈ ${hm(d.hwy.min)}${d.hwy.delay?`, including ${d.hwy.delay} min of traffic`:''}.`}));
+ for(const r of PLANC.routes){const row=d&&d.dir===state.dir?d.rows.find(x=>x.r.id===r.id):null;
+  const c=el('div',{class:'pc'});c.append(el('b',{text:r.name}));
+  if(row&&!row.err)c.append(el('div',{class:'pctime',text:`≈ ${hm(row.min)} now · ${Math.round(row.mi)} mi${row.delay?` · ${row.delay} min of that is traffic`:''}`}));
+  else if(row&&row.err)c.append(el('div',{class:'small',text:'Couldn’t get a time: '+row.err}));
+  c.append(el('div',{class:'small',text:r.note}));
+  c.append(el('div',{class:'actions'},el('a',{href:gmaps(r,state.dir),target:'_blank',rel:'noopener noreferrer',text:'Open in Google Maps'})));
+  box.append(c);}
+ box.append(el('p',{class:'small',text:'Drive times are TomTom’s live estimates. Google Maps starts from wherever you are.'}));
+ if(!state.planCAuto)box.append(el('div',{class:'actions'},el('button',{type:'button',text:'Hide backup routes',onclick:()=>{state.planCOpen=false;renderPlanC();}})));}
+function openPlanC(){state.planCOpen=true;renderPlanC();if(Date.now()-state.planCAt>300e3||!state.planCData||state.planCData.dir!==state.dir)loadPlanC();$('planC').scrollIntoView({behavior:'smooth',block:'start'});}
+
 /* ---------- 'I'm on' road + crossovers ---------- */
 function onRoadOf(t){return t.parallel&&state.on!=='both'&&t.legs.some(l=>l.road===state.on)?state.on:null;}
 function viewRoads(t){const r=onRoadOf(t);return r?[r]:t.legs.map(l=>l.road);}
@@ -674,6 +735,10 @@ function render(){
 
  if(onRoad)renderOnRoad(t,dir,have,vAhead,onRoad);else renderSummary(t,dir,have,aheadNow,sev,roads);
  $('summary').prepend(etaBlock(t,dir,me,incs,have));
+ {const nuke=have&&bothClosed(t,dir,aheadNow);const was=state.planCAuto;state.planCAuto=nuke;
+  if(nuke&&(!was||Date.now()-state.planCAt>300e3||!state.planCData||state.planCData.dir!==dir))loadPlanC();
+  if(t.parallel&&!nuke)$('summary').append(el('div',{class:'actions'},el('button',{type:'button',class:'quiet',text:'Backup routes if both highways close',onclick:openPlanC})));
+  renderPlanC();}
  // strip
  const strip=$('strip');strip.replaceChildren();
  for(const r of roads){

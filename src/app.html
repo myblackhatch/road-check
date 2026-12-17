@@ -198,7 +198,7 @@ footer{color:var(--muted);font-size:12px;padding:16px 0 40px;border-top:1px soli
 
 <script>
 'use strict';
-const APP_VERSION='4.15';
+const APP_VERSION='4.16';
 // [road, FDOT id, description, direction, lat, lon, image channel] — backup copy of FDOT's FL511 camera layer.
 const BAKED=__CAMERAS__;
 const BAKED_DATE='Nov 24, 2026';
@@ -478,6 +478,13 @@ function locateOnce(){
  navigator.geolocation.getCurrentPosition(p=>{state.me={lat:p.coords.latitude,lon:p.coords.longitude,at:Date.now(),src:'gps'};state.meMsg='';render();},
   e=>{state.meMsg=e.code===1?'Location permission was declined. You can pick a spot from the list instead.':'Couldn’t get your location. Try again or pick a spot from the list.';render();},
   {enableHighAccuracy:true,timeout:15000,maximumAge:60000});}
+// One clean line per stop: the mile marker once, then what's left of the camera name
+// ('I-95 NB at MM 63.7' -> 'MM 63.7 · NB', 'Tpke MM 86 at Boynton Bch Blvd' -> 'MM 86 · Boynton Bch Blvd').
+function pickLabel(c,mi){
+ let rest=c.desc.replace(/^(I-95|Tpke|Florida'?s Turnpike|SR-202( \/ Butler Blvd)?)\s*/i,'')
+  .replace(/(@\s*)?\b(at\s+)?M[MP]\s*[\d.]+(-TPAS)?\b/i,'').replace(/^\s*(@|at)\s+/i,'').replace(/\s{2,}/g,' ').trim();
+ const mm=mi?(mi.est?`≈ MM ${Math.round(mi.mm)}`:`MM ${mi.mm}`):'';
+ return [mm,rest].filter(Boolean).join(' · ')||c.desc;}
 function renderMe(t,dir,me){const box=$('meCard');box.replaceChildren();
  if(!state.me)box.append(el('h2',{text:'📍 Where are you?'}),el('p',{class:'small',text:'Set your spot to see how far ahead each problem is and dim what is behind you. Nothing is saved or sent anywhere. Passengers or when stopped only.'}));
  else if(!me||me.off)box.append(el('h2',{text:'📍 You seem to be off this route'}),el('p',{class:'small',text:me?`About ${Math.round(me.offKm*0.621)} mi from the nearest camera on this route, so distances are hidden.`:'Distances are hidden.'}));
@@ -490,7 +497,7 @@ function renderMe(t,dir,me){const box=$('meCard');box.replaceChildren();
  const seen=new Set(),groups={};
  for(const c of cams){const mi=mmInfo(c);const k=c.road+'|'+(mi?Math.round(mi.mm):c.desc);if(seen.has(k))continue;seen.add(k);
   const g=groups[c.road]||(groups[c.road]=el('optgroup',{label:ROADS[c.road].label}));
-  g.append(el('option',{value:c.key,text:(mi?`${mi.est?'≈ ':''}MM ${Math.round(mi.mm)} · `:'')+c.desc}));}
+  g.append(el('option',{value:c.key,text:pickLabel(c,mi)}));}
  for(const r of viewRoads(t))if(groups[r])sel.append(groups[r]);
  sel.onchange=()=>{const c=state.cams.find(x=>x.key===sel.value);if(c){state.me={lat:c.lat,lon:c.lon,at:Date.now(),src:'manual'};state.meMsg='';render();}};
  row.append(sel);

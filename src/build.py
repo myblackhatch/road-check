@@ -4,9 +4,10 @@ B = pathlib.Path(__file__).parent; D = B.parent / 'road_check_v4'; D.mkdir(exist
 rows = []
 for line in (B/'cameras.txt').read_text().splitlines():
     if not line.strip() or line.startswith('#'): continue
-    road, cid, desc, d, lat, lon, chan = line.split('|')
+    road, cid, desc, d, lat, lon, chan, *rest = line.split('|')
+    fl = int(rest[0]) if rest and rest[0] else 0
     assert road in ('I95','TPK','JTB') and d in ('N','S','E','W',''), line
-    rows.append([road, cid, desc, d, float(lat), float(lon), int(chan)])
+    rows.append([road, cid, desc, d, float(lat), float(lon), int(chan), fl])
 html = (B/'app.html').read_text().replace('__CAMERAS__', json.dumps(rows, separators=(',',':')))
 assert '__CAMERAS__' not in html
 (D/'index.html').write_text(html)
@@ -16,7 +17,7 @@ assert '__CAMERAS__' not in html
   "icons":[{"src":"icon-192.png","sizes":"192x192","type":"image/png"},{"src":"icon-512.png","sizes":"512x512","type":"image/png"},
            {"src":"icon-512-maskable.png","sizes":"512x512","type":"image/png","purpose":"maskable"}]}, indent=1))
 (D/'sw.js').write_text("""// Road Check service worker: keeps the app itself available; never caches camera images or traffic data.
-const SHELL='road-check-v4.18';
+const SHELL='road-check-v4.19';
 const FILES=['./','./index.html','./manifest.webmanifest','./icon-192.png','./icon-512.png','./apple-touch-icon.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(SHELL).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting()));});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==SHELL).map(k=>caches.delete(k)))).then(()=>self.clients.claim()));});

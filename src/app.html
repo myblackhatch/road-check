@@ -176,7 +176,7 @@ footer{color:var(--muted);font-size:12px;padding:16px 0 40px;border-top:1px soli
  <div class="dlgbody">
   <img id="camDlgImg" alt="">
   <p class="small">Still image, refreshed by FDOT every minute or two. Not live video.</p>
-  <div class="actions"><button type="button" id="camDlgRefresh">↻ Refresh image</button><a id="camDlgOpen" target="_blank" rel="noopener noreferrer">Open image</a><a href="https://fl511.com/map" target="_blank" rel="noopener noreferrer">FL511 map (live video)</a></div>
+  <div class="actions"><button type="button" id="camDlgRefresh">↻ Refresh image</button><a id="camDlgOpen" target="_blank" rel="noopener noreferrer">Open image</a><a id="camDlgFl" href="https://fl511.com/map" target="_blank" rel="noopener noreferrer">Open this camera on FL511 (live video)</a><a id="camDlgFl2" class="hidden" target="_blank" rel="noopener noreferrer">FL511 camera page</a></div>
  </div>
 </dialog>
 
@@ -199,7 +199,7 @@ footer{color:var(--muted);font-size:12px;padding:16px 0 40px;border-top:1px soli
 
 <script>
 'use strict';
-const APP_VERSION='4.18';
+const APP_VERSION='4.19';
 // [road, FDOT id, description, direction, lat, lon, image channel] — backup copy of FDOT's FL511 camera layer.
 const BAKED=__CAMERAS__;
 const BAKED_DATE='Nov 24, 2026';
@@ -311,7 +311,13 @@ const mmOf=c=>{const i=mmInfo(c);return i?i.mm:null;};
 const SKIP_CAM=/TPAS|rest area|service plaza|truck parking/i; // rest stops: parked trucks, not the road
 function makeCam(road,id,desc,dir,lat,lon,img){img=String(img).replace('/DGI//','/DGI/');if(!IMG_OK.test(img)||!isFinite(lat)||!isFinite(lon)||SKIP_CAM.test(String(desc)))return null;
  return {road,id:String(id),desc:String(desc).replace(/\s+/g,' ').trim(),dir:/^[NSEW]$/.test(dir)?dir:'',lat:+lat,lon:+lon,img,key:road+'|'+img};}
-function bakedCams(){return BAKED.map(r=>makeCam(r[0],r[1],r[2],r[3],r[4],r[5],`https://images-dis.divas.cloud/DGI/chan-${r[6]}_h.jpg`)).filter(Boolean);}
+function bakedCams(){return BAKED.map(r=>{const c=makeCam(r[0],r[1],r[2],r[3],r[4],r[5],`https://images-dis.divas.cloud/DGI/chan-${r[6]}_h.jpg`);if(c&&r[7])c.fl=r[7];return c;}).filter(Boolean);}
+// FL511's website numbers cameras differently from FDOT's list; the built-in list carries FL511's number.
+// Cameras loaded live from FDOT get it by matching location (same spot, same direction).
+let flIndex=null;
+function flIdOf(c){if(c.fl)return c.fl;if(!flIndex){flIndex=BAKED.filter(r=>r[7]).map(r=>[r[4],r[5],r[3],r[7]]);}
+ let best=null;for(const r of flIndex){const d=Math.hypot(r[0]-c.lat,(r[1]-c.lon)*0.89)+(r[2]===c.dir?0:0.0003);if(!best||d<best[0])best=[d,r[3]];}
+ return best&&best[0]<0.0012?best[1]:null;}
 async function fetchRoadCams(road){
  const u=new URL(ARC);u.search=new URLSearchParams({where:ROADS[road].where,outFields:'ID,DESCRIPT,DIRECTION,LATITUDE,LONGITUDE,IMAGE',returnGeometry:'false',resultRecordCount:'2000',f:'json'});
  const ctl=new AbortController();const to=setTimeout(()=>ctl.abort(),12000);
@@ -839,6 +845,9 @@ function updateMeta(){const parts=[];if(state.incAt&&store.get('tt-key',''))part
 /* ---------- dialogs ---------- */
 let dlgCam=null;
 function openCam(c){dlgCam=c;$('camDlgTitle').textContent=c.desc;$('camDlgSub').textContent=`${ROADS[c.road].label} · ${c.dir?'points '+DIRWORD[c.dir]:'direction not listed'} · FDOT camera ${c.id}`;
+ {const fl=flIdOf(c);$('camDlgFl').href=fl?`https://fl511.com/map#camera-${fl}`:'https://fl511.com/map';
+  $('camDlgFl').textContent=fl?'Open this camera on FL511 (live video)':'FL511 map (live video)';
+  $('camDlgFl2').classList.toggle('hidden',!fl);if(fl)$('camDlgFl2').href=`https://fl511.com/map/Cctv/${fl}`;}
  $('camDlgImg').src=c.img+'?t='+Date.now();$('camDlgImg').alt='Camera: '+c.desc;$('camDlgOpen').href=c.img;$('camDlg').showModal();}
 $('camDlgClose').onclick=()=>$('camDlg').close();
 $('camDlgRefresh').onclick=()=>{if(dlgCam)$('camDlgImg').src=dlgCam.img+'?t='+Date.now();};

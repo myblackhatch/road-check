@@ -136,16 +136,16 @@ footer{color:var(--muted);font-size:12px;padding:16px 0 40px;border-top:1px soli
 </header>
 
 <main class="shell">
- <section class="card summary" id="summary" aria-live="polite"><h2>Checking the road…</h2></section>
-
- <section class="card" id="meCard"></section>
-
  <section class="card" id="stripCard">
   <h2>Section by section</h2>
   <div class="strip" id="strip"></div>
   <div class="legend"><span><i style="background:#2f8f68"></i>Clear</span><span><i style="background:#c79a2a"></i>Slow / incident</span><span><i style="background:#d4473f"></i>Major / closed</span><span><i style="background:#33415a"></i>No delay data</span><span>Numbers = minutes of delay · ✕ = closed</span></div>
   <div id="tripNotes"></div>
  </section>
+ <section class="card summary" id="summary" aria-live="polite"><h2>Checking the road…</h2></section>
+
+ <section class="card" id="meCard"></section>
+
 
  <section class="card" id="incCard">
   <h2 id="incTitle">Reported problems</h2>
@@ -198,7 +198,7 @@ footer{color:var(--muted);font-size:12px;padding:16px 0 40px;border-top:1px soli
 
 <script>
 'use strict';
-const APP_VERSION='4.13';
+const APP_VERSION='4.14';
 // [road, FDOT id, description, direction, lat, lon, image channel] — backup copy of FDOT's FL511 camera layer.
 const BAKED=__CAMERAS__;
 const BAKED_DATE='Nov 24, 2026';

@@ -42,6 +42,7 @@ main{padding-top:12px}
 .striprow .lbl{font-size:12px;font-weight:800;color:var(--muted)}
 .cells{display:flex;gap:3px}
 .cell{flex:1;min-width:0;height:30px;border-radius:6px;border:0;background:var(--grey);padding:0}
+.cell{font-size:16px;font-weight:900;line-height:30px;letter-spacing:-.02em;text-align:center;color:#fff;overflow:hidden;white-space:nowrap}.cell.s1{color:#1b1400}
 .cell.s0{background:#2f8f68}.cell.s1{background:#c79a2a}.cell.s2{background:#d4473f}.cell.na{background:#33415a}
 .stops{display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin:2px 0 0 80px;gap:4px}
 .legend{display:flex;gap:12px;font-size:12px;color:var(--muted);margin-top:8px;flex-wrap:wrap}
@@ -142,7 +143,7 @@ footer{color:var(--muted);font-size:12px;padding:16px 0 40px;border-top:1px soli
  <section class="card" id="stripCard">
   <h2>Section by section</h2>
   <div class="strip" id="strip"></div>
-  <div class="legend"><span><i style="background:#2f8f68"></i>Clear</span><span><i style="background:#c79a2a"></i>Slow / incident</span><span><i style="background:#d4473f"></i>Major / closed</span><span><i style="background:#33415a"></i>No delay data</span></div>
+  <div class="legend"><span><i style="background:#2f8f68"></i>Clear</span><span><i style="background:#c79a2a"></i>Slow / incident</span><span><i style="background:#d4473f"></i>Major / closed</span><span><i style="background:#33415a"></i>No delay data</span><span>Numbers = minutes of delay · ✕ = closed</span></div>
   <div id="tripNotes"></div>
  </section>
 
@@ -197,7 +198,7 @@ footer{color:var(--muted);font-size:12px;padding:16px 0 40px;border-top:1px soli
 
 <script>
 'use strict';
-const APP_VERSION='4.12';
+const APP_VERSION='4.13';
 // [road, FDOT id, description, direction, lat, lon, image channel] — backup copy of FDOT's FL511 camera layer.
 const BAKED=__CAMERAS__;
 const BAKED_DATE='Nov 24, 2026';
@@ -604,6 +605,9 @@ function render(){
  // section severity per road
  const sev={};for(const r of roads){sev[r]=Array(t.stops.length-1).fill(have?0:-1);}
  for(const i of aheadNow){sev[i.road][i.sec]=Math.max(sev[i.road][i.sec],i.sev);}
+ // minutes of reported delay per block (closures have no number from TomTom, so they show ✕)
+ const dly={},cls={};for(const r of roads){dly[r]=Array(t.stops.length-1).fill(0);cls[r]=Array(t.stops.length-1).fill(0);}
+ for(const i of aheadNow){dly[i.road][i.sec]+=i.delayMin;if(i.closed)cls[i.road][i.sec]++;}
 
  if(onRoad)renderOnRoad(t,dir,have,vAhead,onRoad);else renderSummary(t,dir,have,aheadNow,sev,roads);
  $('summary').prepend(etaBlock(t,dir,me,incs,have));
@@ -616,8 +620,10 @@ function render(){
   const cells=el('div',{class:'cells'});
   for(const i of order){
    let s=t.parallel?sev[r][i]:Math.max(...roads.map(x=>sev[x][i]));
+   const dm=t.parallel?dly[r][i]:roads.reduce((a,x)=>a+dly[x][i],0),cl=t.parallel?cls[r][i]:roads.reduce((a,x)=>a+cls[x][i],0);
+   const lab=s<0?'':cl?'✕':dm>0?String(dm):'';
    const name=sectionName(t,i,dir);
-   cells.append(el('button',{type:'button',class:'cell '+(s<0?'na':'s'+s)+(isPast(i)?' past':'')+(i===meSec&&(!t.parallel||r===me.road)?' here':''),title:name+(i===meSec?' (you are here)':''),'aria-label':`${t.parallel?ROADS[r].label+', ':''}${name}: ${s<0?'no delay data':['clear','slow or incident','major or closed'][s]}`,onclick:()=>jumpTo(r,i)}));
+   cells.append(el('button',{type:'button',class:'cell '+(s<0?'na':'s'+s)+(isPast(i)?' past':'')+(i===meSec&&(!t.parallel||r===me.road)?' here':''),title:name+(i===meSec?' (you are here)':''),'aria-label':`${t.parallel?ROADS[r].label+', ':''}${name}: ${s<0?'no delay data':['clear','slow or incident','major or closed'][s]}${cl?', road closed':dm?`, about ${dm} minutes of delay`:''}`,onclick:()=>jumpTo(r,i),text:lab}));
   }
   row.append(cells);strip.append(row);
  }

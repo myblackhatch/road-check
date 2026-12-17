@@ -74,6 +74,10 @@ main{padding-top:12px}
 .etahead{font-size:19px;font-weight:800;color:#a7efff;margin-bottom:4px}.etarow{margin:6px 0}.etarow b{font-size:17px}
 .xover{font-size:13px;font-weight:700;color:#bfe9c9;background:#15302a;border-left:3px solid #4fd39a;padding:6px 9px;border-radius:0 7px 7px 0;margin:6px 0}
 .xover.none{color:#ffd2a4;background:#2d2418;border-left-color:#f3c548}
+.breakrow{margin-top:-2px}.breaks{position:relative;height:20px}.breaks.two{height:34px}
+.breaks span{position:absolute;top:4px;transform:translateX(-50%);font-size:11px;font-weight:700;color:#c6d3e4;white-space:nowrap;line-height:1.2}
+.breaks.two span{font-size:10px}.breaks span.low{top:19px}.breaks span.first{transform:none}.breaks span.last{transform:translateX(-100%)}
+.breaks .tickmark{position:absolute;top:0;width:1px;height:5px;background:#8fa3bd}.breaks.two .tickmark{height:5px}
 .grouphead{font-size:14px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:14px 0 4px}
 .other summary{cursor:pointer;color:var(--muted);font-size:13px;padding:6px 0}
 details.sec{border:1px solid var(--border);border-radius:12px;margin:8px 0;background:var(--panel)}
@@ -193,7 +197,7 @@ footer{color:var(--muted);font-size:12px;padding:16px 0 40px;border-top:1px soli
 
 <script>
 'use strict';
-const APP_VERSION='4.11';
+const APP_VERSION='4.12';
 // [road, FDOT id, description, direction, lat, lon, image channel] — backup copy of FDOT's FL511 camera layer.
 const BAKED=__CAMERAS__;
 const BAKED_DATE='Nov 24, 2026';
@@ -211,13 +215,13 @@ const TRIPS={
   legs:[{road:'I95',min:26.55,max:27.275},{road:'TPK',min:26.505,max:27.28}],
   pos:(road,lat,lon)=>lat,
   stops:[
-   {pos:26.50,name:'Boynton / Gateway',ex:'I-95 Exit 59 · Tpk Exit 86'},
-   {pos:26.704,name:'Okeechobee Blvd',ex:'I-95 Exit 70 · Tpk Exit 99',sw:10},
-   {pos:26.839,name:'PGA Blvd',ex:'I-95 Exit 79 · Tpk Exit 109',sw:8},
-   {pos:26.935,name:'Jupiter (Indiantown Rd)',ex:'I-95 Exit 87 · Tpk Exit 116',sw:3},
-   {pos:27.152,name:'Martin Hwy',ex:'I-95 Exit 110 · Tpk Exit 133',sw:10},
-   {pos:27.21,name:'Becker Rd',ex:'I-95 Exit 114 · Tpk Exit 138',sw:6},
-   {pos:27.285,name:'Gatlin / PSL',ex:'I-95 Exit 118 · Tpk Exit 142'}
+   {pos:26.50,name:'Boynton / Gateway',short:'Boynton',ex:'I-95 Exit 59 · Tpk Exit 86'},
+   {pos:26.704,name:'Okeechobee Blvd',short:'Okee',ex:'I-95 Exit 70 · Tpk Exit 99',sw:10},
+   {pos:26.839,name:'PGA Blvd',short:'PGA',ex:'I-95 Exit 79 · Tpk Exit 109',sw:8},
+   {pos:26.935,name:'Jupiter (Indiantown Rd)',short:'Jupiter',ex:'I-95 Exit 87 · Tpk Exit 116',sw:3},
+   {pos:27.152,name:'Martin Hwy',short:'Martin',ex:'I-95 Exit 110 · Tpk Exit 133',sw:10},
+   {pos:27.21,name:'Becker Rd',short:'Becker',ex:'I-95 Exit 114 · Tpk Exit 138',sw:6},
+   {pos:27.285,name:'Gatlin / PSL',short:'Gatlin',ex:'I-95 Exit 118 · Tpk Exit 142'}
   ],
   notes:['Turnpike has no exits for about 17 miles between Martin Hwy (Exit 133) and Jupiter (Exit 116). Southbound, Martin Hwy is your last chance to switch to I-95.',
          'Crossover times are rough guesses for driving between the two highways on local roads.']},
@@ -225,11 +229,11 @@ const TRIPS={
   legs:[{road:'I95',min:27.22,max:30.2515},{road:'JTB',min:-81.592,max:-81.42}],
   pos:(road,lat,lon)=>road==='JTB'?30.2515+Math.max(0,lon-JTB_LON0):lat,
   stops:[
-   {pos:27.22,name:'Port St. Lucie',ex:'MM 114'},{pos:27.45,name:'Fort Pierce',ex:'MM 131'},{pos:27.643,name:'Vero Beach',ex:'MM 147'},
-   {pos:27.998,name:'Palm Bay',ex:'MM 173'},{pos:28.358,name:'Cocoa',ex:'MM 201'},{pos:28.617,name:'Titusville',ex:'MM 220'},
-   {pos:29.013,name:'New Smyrna',ex:'MM 249'},{pos:29.262,name:'Daytona / Ormond',ex:'MM 268'},{pos:29.555,name:'Palm Coast',ex:'MM 289'},
-   {pos:29.925,name:'St. Augustine',ex:'MM 318'},{pos:30.17,name:'I-295',ex:'MM 337'},{pos:30.2515,name:'JTB exit',ex:'Exit 344'},
-   {pos:30.43,name:'Jax Beaches',ex:'JTB at the Intracoastal'}
+   {pos:27.22,name:'Port St. Lucie',short:'PSL',ex:'MM 114'},{pos:27.45,name:'Fort Pierce',short:'Pierce',ex:'MM 131'},{pos:27.643,name:'Vero Beach',short:'Vero',ex:'MM 147'},
+   {pos:27.998,name:'Palm Bay',short:'Palm Bay',ex:'MM 173'},{pos:28.358,name:'Cocoa',short:'Cocoa',ex:'MM 201'},{pos:28.617,name:'Titusville',short:'Titus',ex:'MM 220'},
+   {pos:29.013,name:'New Smyrna',short:'NSB',ex:'MM 249'},{pos:29.262,name:'Daytona / Ormond',short:'Daytona',ex:'MM 268'},{pos:29.555,name:'Palm Coast',short:'Palm Cst',ex:'MM 289'},
+   {pos:29.925,name:'St. Augustine',short:'St Aug',ex:'MM 318'},{pos:30.17,name:'I-295',short:'I-295',ex:'MM 337'},{pos:30.2515,name:'JTB exit',short:'JTB',ex:'Exit 344'},
+   {pos:30.43,name:'Jax Beaches',short:'Beach',ex:'JTB at the Intracoastal'}
   ],
   notes:['The Jacksonville route has one road, so there is no road-by-road suggestion. Use the problem cards and cameras to judge how bad a slowdown is before you leave.']}
 };
@@ -630,8 +634,14 @@ function render(){
   strip.append(el('div',{class:'striprow trackrow'},el('span',{class:'lbl',text:'You'}),track));
   strip.querySelectorAll('.cells').forEach(c=>c.append(el('div',{class:'youline',style:`left:${mePct}%`})));
  }
- const first=t.stops[order.length&&increasing(t,dir)?0:t.stops.length-1],last=t.stops[increasing(t,dir)?t.stops.length-1:0];
- strip.append(el('div',{class:'stops'},el('span',{text:first.name}),el('span',{text:'→'}),el('span',{text:last.name})));
+ // labels under each break: which crossover (commute) or town (trip) that line is
+ {const n=order.length,inc=increasing(t,dir),labs=el('div',{class:'breaks'+(n>7?' two':'')});
+  for(let k=1;k<n;k++){const st=t.stops[inc?k:n-k];const sp=el('span',{text:st.short||st.name,title:st.name+(st.ex?' · '+st.ex:'')});
+   sp.style.left=(k/n*100)+'%';if(n>7&&!(k%2))sp.classList.add('low');
+   labs.append(el('i',{class:'tickmark',style:`left:${k/n*100}%`}),sp);}
+  strip.append(el('div',{class:'striprow breakrow'},el('span',{class:'lbl'}),labs));
+  const a0=t.stops[inc?0:n],a1=t.stops[inc?n:0];
+  strip.append(el('div',{class:'stops'},el('span',{text:'Start: '+a0.name}),el('span',{text:'→'}),el('span',{text:'End: '+a1.name})));}
  $('tripNotes').replaceChildren(...t.notes.map(n=>el('p',{class:'note'+(n.startsWith('Turnpike has no exits')?' warnnote':''),text:n})));
 
  // incidents

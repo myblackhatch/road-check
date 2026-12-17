@@ -205,7 +205,7 @@ footer{color:var(--muted);font-size:12px;padding:16px 0 40px;border-top:1px soli
 
 <script>
 'use strict';
-const APP_VERSION='4.23';
+const APP_VERSION='4.24';
 // [road, FDOT id, description, direction, lat, lon, image channel] — backup copy of FDOT's FL511 camera layer.
 const BAKED=__CAMERAS__;
 const BAKED_DATE='Nov 24, 2026';
@@ -491,11 +491,31 @@ function locateOnce(quiet){
  if(!('geolocation' in navigator)){state.meMsg='This browser can’t share location. Pick a spot from the list instead.';render();return;}
  if(locating)return;locating=true;
  if(!quiet){state.meMsg='Getting your location…';render();}
- navigator.geolocation.getCurrentPosition(p=>{locating=false;state.me={lat:p.coords.latitude,lon:p.coords.longitude,at:Date.now(),src:'gps'};state.meMsg='';render();},
+ navigator.geolocation.getCurrentPosition(p=>{locating=false;state.me={lat:p.coords.latitude,lon:p.coords.longitude,at:Date.now(),src:'gps'};state.meMsg='';
+   if(state.follow&&leftHighway())return;render();},
   e=>{locating=false;if(e.code===1&&state.follow){state.follow=false;store.set('follow','0');}
    state.meMsg=e.code===1?'Location permission was declined. You can pick a spot from the list instead.':quiet&&state.me?'Couldn’t update your location just now; showing the last spot.':'Couldn’t get your location. Try again or pick a spot from the list.';render();},
-  {enableHighAccuracy:true,timeout:30000,maximumAge:quiet?20000:60000});}
-function setFollow(on){state.follow=on;store.set('follow',on?'1':'0');if(on)locateOnce();else render();}
+  {enableHighAccuracy:true,timeout:30000,maximumAge:quiet?0:60000});}
+// Auto-off when you leave the highway. Only counts after it has seen you on the route this time,
+// so turning it on at home doesn't switch it right back off. Near the end of the route, the first
+// fix off the road means you've arrived. Anywhere else it waits ~8 minutes off the road, because
+// a crossover between I-95 and the Turnpike also takes you off both for a few minutes.
+state.seenOn=false;state.offFixes=0;state.leftAtEnd=null;
+function leftHighway(){const t=trip(),me=meInfo(t);
+ if(me&&!me.off){state.seenOn=true;state.offFixes=0;try{state.leftAtEnd=eta(t,state.dir,viewRoads(t),me,[]).miles;}catch(e){}return false;}
+ if(!state.seenOn)return false;state.offFixes++;
+ const arrived=state.leftAtEnd!=null&&state.leftAtEnd<3;
+ if(arrived||state.offFixes>=8){state.follow=false;store.set('follow','0');
+  state.meMsg=arrived?'Location updates turned off: looks like you’ve reached the end of the route.':'Location updates turned off: looks like you’ve left the highway.';render();return true;}
+ return false;}
+function setFollow(on){state.follow=on;state.seenOn=false;state.offFixes=0;state.leftAtEnd=null;store.set('follow',on?'1':'0');if(on){markActive();locateOnce();}else render();}
+// Auto-off: if the app hasn't been opened or touched for an hour, location updates switch themselves off.
+// Only a timestamp is kept, never a location.
+const IDLE_OFF_MS=3600e3;
+function markActive(){store.set('last-active',String(Date.now()));}
+function idleCheck(){const last=+store.get('last-active','0');
+ if(state.follow&&last&&Date.now()-last>IDLE_OFF_MS){state.follow=false;store.set('follow','0');
+  state.meMsg='Location updates turned off: the app wasn’t used for over an hour. Tick the box to turn them back on.';render();return true;}return false;}
 // One clean line per stop: the mile marker once, then what's left of the camera name
 // ('I-95 NB at MM 63.7' -> 'MM 63.7 · NB', 'Tpke MM 86 at Boynton Bch Blvd' -> 'MM 86 · Boynton Bch Blvd').
 function pickLabel(c,mi){
@@ -893,14 +913,16 @@ $('refreshBtn').onclick=()=>{refreshImages();fetchIncidents();};
 
 /* ---------- timers: only while the app is on screen ---------- */
 setInterval(()=>{if(document.visibilityState==='visible')refreshImages();},90_000);
-setInterval(()=>{if(state.follow&&document.visibilityState==='visible')locateOnce(true);},60_000);
-document.addEventListener('visibilitychange',()=>{if(state.follow&&document.visibilityState==='visible')locateOnce(true);});
+setInterval(()=>{if(state.follow&&document.visibilityState==='visible'&&!idleCheck())locateOnce(true);},60_000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){if(!idleCheck()&&state.follow)locateOnce(true);markActive();}});
+for(const ev of ['pointerdown','keydown','scroll'])addEventListener(ev,()=>{const l=+store.get('last-active','0');if(Date.now()-l>30e3)markActive();},{passive:true});
 setInterval(()=>{if(document.visibilityState==='visible'&&store.get('auto-inc','1')==='1')fetchIncidents();},300_000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&Date.now()-state.incAt>120_000){refreshImages();fetchIncidents();}});
 
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 loadCams(false).then(fetchIncidents);
-if(state.follow)locateOnce(true);
+if(!idleCheck()&&state.follow)locateOnce(true);
+markActive();
 </script>
 </body>
 </html>

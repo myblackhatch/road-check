@@ -89,6 +89,7 @@ main{padding-top:12px}
 .pctime{font-size:17px;font-weight:800;color:#a7efff;margin:4px 0}.actions button.quiet{background:transparent;border-color:var(--border);color:var(--muted);font-weight:600}
 .proj{font-size:14px;font-weight:800;color:#a7efff;background:#13283a;border-left:3px solid #62d2ef;padding:6px 9px;border-radius:0 7px 7px 0;margin:6px 0}
 .proj.up{color:#ffd0e6;background:#33172a;border-left-color:#e0559f}
+.badge.fl{background:#123a5c;border-color:#4fa3e0;color:#d6ecff}
 .grouphead{font-size:14px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:14px 0 4px}
 .other summary{cursor:pointer;color:var(--muted);font-size:13px;padding:6px 0}
 details.sec{border:1px solid var(--border);border-radius:12px;margin:8px 0;background:var(--panel)}
@@ -217,6 +218,11 @@ footer{color:var(--muted);font-size:12px;padding:16px 0 40px;border-top:1px soli
   <div class="field"><label for="keyInput">TomTom API key</label><input id="keyInput" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your key"></div>
   <div class="actions"><button type="button" id="keySave">Save &amp; test</button><button type="button" id="keyClear">Remove key</button></div>
   <p class="status" id="keyStatus" role="status"></p>
+  <h3 style="margin:16px 0 4px;font-size:16px">Florida 511 reports (optional)</h3>
+  <p class="small">Your Cloudflare relay address. FDOT's own incident reports (lanes blocked, verified on camera) are then added to the problem cards.</p>
+  <div class="field"><label for="flInput">Relay address</label><input id="flInput" type="url" autocomplete="off" spellcheck="false" placeholder="https://….workers.dev"></div>
+  <div class="actions"><button type="button" id="flSave">Save &amp; test</button><button type="button" id="flClear">Remove</button></div>
+  <p class="status" id="flStatus" role="status"></p>
   <h3 style="margin:16px 0 4px;font-size:16px">Auto refresh</h3>
   <label class="small"><input type="checkbox" id="autoInc" checked> Re-check delays every 5 minutes while the app is open</label>
   <h3 style="margin:16px 0 4px;font-size:16px">Privacy</h3>
@@ -228,7 +234,7 @@ footer{color:var(--muted);font-size:12px;padding:16px 0 40px;border-top:1px soli
 
 <script>
 'use strict';
-const APP_VERSION='4.30';
+const APP_VERSION='4.31';
 // [road, FDOT id, description, direction, lat, lon, image channel] — backup copy of FDOT's FL511 camera layer.
 const BAKED=__CAMERAS__;
 const BAKED_DATE='Nov 24, 2026';
@@ -391,7 +397,31 @@ function tiles(t){ // small boxes hugging the route, each well under TomTom's 10
  if(cur)out.push(cur);
  return out.map(b=>[b.minLon-pad,b.minLat-pad,b.maxLon+pad,b.maxLat+pad].map(v=>v.toFixed(4)).join(','));
 }
+/* ---------- Florida 511 (via your Cloudflare relay) ---------- */
+// Each FL511 event is turned into the same shape as a TomTom report, so it goes through the same
+// road matching, direction, sections and same-spot merging. FL511 gives no delay minutes; what it adds
+// is how many lanes are blocked and that a traffic center has confirmed it.
+const FL_CAT={crash:1,incident:0,closure:8,congestion:6,construction:9,disabled:14,weather:3,event:0};
+function flRoadNum(r){return /\bI-?\s?95\b/i.test(r)?'I-95':/turnpike|tpke|\bSR-?\s?91\b/i.test(r)?'FL-91':/SR-?\s?202|butler|JTB/i.test(r)?'SR-202':null;}
+function flFeature(e){const rn=flRoadNum(e.road||'');if(!rn||!isFinite(e.lat)||!isFinite(e.lon))return null;const lanes=e.lanes||'';
+ const n=+((/(\d+)\s+(?:\w+\s+)?lanes?\b/i.exec(lanes)||[])[1]||0);
+ const many=!!e.full||/all lanes/i.test(lanes)||(n>=2&&/blocked|closed/i.test(lanes));
+ return {type:'Feature',geometry:{type:'Point',coordinates:[e.lon,e.lat]},
+  properties:{id:'fl'+e.id,iconCategory:e.full?8:(FL_CAT[e.kind]??0),magnitudeOfDelay:e.full?4:0,
+   events:[{description:e.desc||e.kind},...(lanes?[{description:lanes}]:[])],startTime:e.start,lastReportTime:e.updated,
+   from:'',to:'',length:0,delay:0,roadNumbers:[rn],probabilityOfOccurrence:'certain',src:'fl511',fdir:e.dir,fl:{lanes,many,kind:e.kind}}};}
+state.fl=null;
+async function fetchFL511(){const url=store.get('fl-relay','');if(!url){state.fl=null;return;}
+ const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),15000);
+ try{const r=await fetch(url,{signal:ctl.signal,cache:'no-store'});const j=await r.json();
+  if(!r.ok||!Array.isArray(j.events))throw Error(j.error||('HTTP '+r.status));
+  state.fl={at:Date.now(),fetched:j.fetched,stale:!!j.stale,feats:j.events.map(flFeature).filter(Boolean),err:''};}
+ catch(e){state.fl={...(state.fl||{feats:[]}),err:e.name==='AbortError'?'relay timed out':String(e.message||e)};}
+ finally{clearTimeout(to);}
+ render();}
+
 async function fetchIncidents(){
+ fetchFL511();
  const key=store.get('tt-key','');
  if(!key){state.incidents=null;state.incError='';render();return;}
  const t=trip();
@@ -433,6 +463,7 @@ function analyze(raw,t){
  if(!inLeg(t,road,head[1],head[0],0.02)&&!inLeg(t,road,tail[1],tail[0],0.02))return null;
  const ax=ROADS[road].axis==='lat'?1:0;const delta=head[ax]-tail[ax];
  let dir='';if(coords.length>1&&Math.abs(delta)>0.0015)dir=ROADS[road].axis==='lat'?(delta>0?'N':'S'):(delta>0?'E':'W');
+ if(p.fdir&&/^[NSEW]$/.test(p.fdir))dir=p.fdir; // FL511 says the direction outright
  const pos=t.pos(road,head[1],head[0]);
  const cat=p.iconCategory??0,mag=p.magnitudeOfDelay??0,delayMin=Math.round((p.delay||0)/60);
  const started=Date.parse(p.startTime||''),lastRep=Date.parse(p.lastReportTime||'');
@@ -471,10 +502,12 @@ function analyze(raw,t){
  const shoulderOnly=desc.some(d=>/shoulder/i.test(d))&&!desc.some(d=>/lanes? (closed|blocked)|all lanes|road closed/i.test(d));
  const tr=trendOf(p.id,delayMin);
  const growing=!!tr&&tr.change>=3&&delayMin>=5, easing=!!tr&&tr.change<=-3;
- const minor=!closed&&!growing&&delayMin<3&&(cat===14||shoulderOnly||cat===9||(ageMin!==null&&ageMin>60)||ramp);
+ const flHard=p.src==='fl511'&&!shoulderOnly&&(closed||laneClosed||cat===1); // FL511 has no delay minutes, so don't call these minor
+ const minor=!flHard&&!closed&&!growing&&delayMin<3&&(cat===14||shoulderOnly||cat===9||(ageMin!==null&&ageMin>60)||ramp);
  if(minor)sev=0;
+ if(p.src==='fl511'&&!unconfirmed&&!minor){if(closed||p.fl.many)sev=2;else if(laneClosed||cat===1)sev=Math.max(sev,1);}
  const score=minor?0:unconfirmed?0:growing?delayMin+10:ramp?Math.min(delayMin,5):delayMin+(closed?60:0)+(fresh?15:0)+(cat===1?5:0);
- return {raw,p,road,dir,pos,head,tail,cat,mag,delayMin,lenMi:(p.length||0)/1609.34,ageMin,lastRep,desc,closed,laneClosed,sev,fresh,score,unconfirmed,prob,why:why2,ramp,minor,tr,growing,easing,sec:sectionIndex(t,pos)};
+ return {raw,p,road,dir,pos,head,tail,cat,mag,delayMin,lenMi:(p.length||0)/1609.34,ageMin,lastRep,desc,closed,laneClosed,sev,fresh:fresh||(p.src==='fl511'&&!!p.fl&&p.fl.many&&ageMin!==null&&ageMin<=45),score:score+(p.src==='fl511'&&p.fl&&p.fl.many?30:0),src:p.src||'tomtom',unconfirmed,prob,why:why2,ramp,minor,tr,growing,easing,sec:sectionIndex(t,pos)};
 }
 // FDOT's direction field is unreliable in some districts (nearly all 'N'), so a camera pointed your way
 // only wins if it is about as close as the nearest camera overall.
@@ -745,8 +778,9 @@ function render(){
   onclick:()=>{state.on=r;store.set('on',r);if(r!=='both'){state.road=r;store.set('road',r);}render();}})));
  if(onRoad)$('routeLine').textContent=t.route+' · on '+ROADS[onRoad].label;
  if(KIOSK)$('routeLine').textContent=(dir==='go'?'To work':'To home')+' · '+t.route;
- const have=key&&state.incidents&&state.incidents.trip===t.id;
- const incs=have?state.incidents.list.map(r=>analyze(r,t)).filter(Boolean):[];
+ const ttHave=!!(key&&state.incidents&&state.incidents.trip===t.id),flFeats=state.fl&&state.fl.feats||[];
+ const have=ttHave||!!(state.fl&&state.fl.at);
+ const incs=[...(ttHave?state.incidents.list:[]),...flFeats].map(r=>analyze(r,t)).filter(Boolean);
  const mine=(i)=>!i.dir||i.dir===travelDir(t,dir,i.road);
  const quiet=i=>i.unconfirmed||i.minor;
  const ahead=incs.filter(i=>mine(i)&&!quiet(i)),other=incs.filter(i=>!mine(i)&&!quiet(i)),maybe=incs.filter(i=>mine(i)&&quiet(i));
@@ -838,7 +872,10 @@ function render(){
   const sorted=vAhead.slice().sort((a,b)=>increasing(t,dir)?a.pos-b.pos:b.pos-a.pos);
   // Several reports at the same spot (same road, direction and closest camera) become one card.
   const groups=new Map();
-  for(const i of sorted){const nc=nearestCam(t,i.road,i.head,travelDir(t,dir,i.road));const k=`${i.road}|${i.dir}|${nc?nc.c.key:i.pos.toFixed(2)}`;
+  const gkey=i=>{const nc=nearestCam(t,i.road,i.head,travelDir(t,dir,i.road));return `${i.road}|${i.dir}|${nc?nc.c.key:i.pos.toFixed(2)}`;};
+  // An FL511 report that sits inside a TomTom backup on the same road and side joins that card.
+  const inside=f=>sorted.find(x=>x.src!=='fl511'&&x.road===f.road&&(!x.dir||!f.dir||x.dir===f.dir)&&(()=>{const a=t.pos(x.road,x.tail[1],x.tail[0]),c=x.pos;return f.pos>=Math.min(a,c)-0.01&&f.pos<=Math.max(a,c)+0.01;})());
+  for(const i of sorted){const host=i.src==='fl511'?inside(i):null;const k=gkey(host||i);
    if(!groups.has(k))groups.set(k,[]);groups.get(k).push(i);}
   const prim=[];for(const g of groups.values()){g.sort((a,b)=>b.score-a.score);const top=g[0];top.alsoHere=g.slice(1);
    top.sev=Math.max(...g.map(x=>x.sev));top.fresh=g.some(x=>x.fresh);top.growing=g.some(x=>x.growing);prim.push(top);}
@@ -868,6 +905,7 @@ function incCard(t,dir,i,otherSide){
   else if(n<=0.3)card.append(el('div',{class:'rel in',text:'📍 You are at or in this one now'}));
   else card.append(el('div',{class:'rel',text:`📍 ${n<10?n.toFixed(1):Math.round(n)} mi ahead of you · about ${Math.max(1,Math.round(n))} min at highway speed`}));}
  const b=el('div',{class:'badges'});
+ if(i.src==='fl511')b.append(el('span',{class:'badge fl',text:'FL511 · FDOT'+(i.p.fl&&i.p.fl.lanes?': '+i.p.fl.lanes:'')}));
  if(i.fresh)b.append(el('span',{class:'badge fresh',text:'NEW & SERIOUS: can get worse fast'}));
  if(i.growing)b.append(el('span',{class:'badge fresh',text:`↑ GROWING: ${i.tr.from} → ${i.delayMin} min in ${i.tr.mins} min`}));
  else if(i.easing)b.append(el('span',{class:'badge',text:`↓ easing: ${i.tr.from} → ${i.delayMin} min`}));
@@ -888,7 +926,7 @@ function incCard(t,dir,i,otherSide){
  card.append(el('div',{class:'facts',text:facts.join(' · ')}));
  if(i.proj!=null&&!otherSide)card.append(el('div',{class:'proj'+(i.proj>i.delayMin?' up':''),text:`⏱ By the time you get there (≈ ${i.reachMin} min away): ≈ ${i.proj} min delay`+(i.proj>i.delayMin?', and growing':', easing')}));
  if(i.alsoHere&&i.alsoHere.length&&!otherSide){
-  card.append(el('div',{class:'facts',style:'margin-top:6px',text:`Also reported here (${i.alsoHere.length}): `+i.alsoHere.map(x=>[(x.closed?'Road closed':CAT[x.cat]||'Incident'),x.delayMin?`≈ ${x.delayMin} min`:'',x.ageMin!=null?`started ${ago(x.ageMin)}`:''].filter(Boolean).join(', ')).join(' · ')}));}
+  card.append(el('div',{class:'facts',style:'margin-top:6px',text:`Also reported here (${i.alsoHere.length}): `+i.alsoHere.map(x=>[(x.src==='fl511'?'FL511: ':'')+(x.closed?'Road closed':CAT[x.cat]||'Incident')+(x.src==='fl511'&&x.p.fl.lanes?` (${x.p.fl.lanes})`:''),x.delayMin?`≈ ${x.delayMin} min`:'',x.ageMin!=null?`started ${ago(x.ageMin)}`:''].filter(Boolean).join(', ')).join(' · ')}));}
  const row=el('div',{class:'camrow'});
  if(near){row.append(thumb(near.c,(near.match||!near.c.dir?'At the problem · ':'At the problem (listed as pointing '+DIRWORD[near.c.dir]+') · ')+near.c.desc));}
  if(i.lenMi>=1){const back=nearestCam(t,i.road,i.tail,otherSide?i.dir:want);if(back&&(!near||back.c.key!==near.c.key))row.append(thumb(back.c,'Back of the backup · '+back.c.desc));}
@@ -990,6 +1028,7 @@ function refreshImages(){state.imgStamp=Date.now();
   const pre=new Image();pre.onload=()=>{im.src=pre.src;};pre.src=imgUrl(c);});
  updateMeta();}
 function updateMeta(){const parts=[];if(state.incAt&&store.get('tt-key',''))parts.push('Delays '+new Date(state.incAt).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}));
+ if(state.fl&&state.fl.at)parts.push('FL511 '+new Date(state.fl.at).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})+(state.fl.stale||state.fl.err?' (stale)':''));
  parts.push('Images '+new Date(state.imgStamp).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}));$('updatedLine').textContent=parts.join(' · ');}
 
 /* ---------- dialogs ---------- */
@@ -1002,12 +1041,17 @@ function openCam(c){dlgCam=c;$('camDlgTitle').textContent=c.desc;$('camDlgSub').
 $('camDlgClose').onclick=()=>$('camDlg').close();
 $('camDlgRefresh').onclick=()=>{if(dlgCam)$('camDlgImg').src=dlgCam.img+'?t='+Date.now();};
 $('camDlg').addEventListener('click',e=>{if(e.target===$('camDlg'))$('camDlg').close();});
-$('settingsBtn').onclick=()=>{$('keyInput').value=store.get('tt-key','');$('keyStatus').textContent='';$('autoInc').checked=store.get('auto-inc','1')==='1';$('versionLine').textContent=`Road Check v${APP_VERSION} · ${state.camSource}`;$('setDlg').showModal();};
+$('settingsBtn').onclick=()=>{$('flInput').value=store.get('fl-relay','');$('flStatus').textContent='';$('keyInput').value=store.get('tt-key','');$('keyStatus').textContent='';$('autoInc').checked=store.get('auto-inc','1')==='1';$('versionLine').textContent=`Road Check v${APP_VERSION} · ${state.camSource}`;$('setDlg').showModal();};
 $('setClose').onclick=()=>$('setDlg').close();
 $('autoInc').onchange=e=>store.set('auto-inc',e.target.checked?'1':'0');
 $('keySave').onclick=async()=>{const k=$('keyInput').value.trim();if(!/^[A-Za-z0-9_-]{16,64}$/.test(k)){$('keyStatus').textContent='That does not look like a TomTom key.';return;}
  store.set('tt-key',k);$('keyStatus').textContent='Testing…';await fetchIncidents();
  $('keyStatus').textContent=state.incError?state.incError:`Key works. ${state.incidents?state.incidents.list.length:0} incidents found near this route.`;};
+$('flSave').onclick=async()=>{const u=$('flInput').value.trim();
+ if(!/^https:\/\/[^\s/]+\.[^\s]+$/.test(u)){$('flStatus').textContent='That doesn’t look like a web address (it should start with https://).';return;}
+ store.set('fl-relay',u);$('flStatus').textContent='Testing…';await fetchFL511();
+ $('flStatus').textContent=state.fl&&!state.fl.err?`Relay works. ${state.fl.feats.length} FL511 reports on I-95, the Turnpike and JTB right now${state.fl.stale?' (FL511 didn’t answer; this is the last saved copy)':''}.`:'Relay didn’t answer: '+(state.fl&&state.fl.err||'unknown error');};
+$('flClear').onclick=()=>{store.del('fl-relay');state.fl=null;$('flInput').value='';$('flStatus').textContent='Removed.';render();};
 $('keyClear').onclick=()=>{store.del('tt-key');state.incidents=null;$('keyInput').value='';$('keyStatus').textContent='Key removed.';render();};
 $('clearCache').onclick=()=>{store.del('cams-v4');state.cams=[];loadCams(true);$('versionLine').textContent='Reloading camera list…';};
 $('myWay').checked=store.get('myway','0')==='1';

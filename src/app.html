@@ -122,6 +122,22 @@ dialog::backdrop{background:rgba(0,0,0,.82)}
 .status{font-size:13px;color:#ffd2a4;min-height:1.2em}
 footer{color:var(--muted);font-size:12px;padding:16px 0 40px;border-top:1px solid var(--border);margin-top:20px}
 .hidden{display:none!important}
+.kclock{display:none}
+/* ---- morning view (?view=morning) ---- */
+.kiosk body{font-size:20px}
+.kiosk .shell{width:min(1600px,calc(100% - 40px))}
+.kiosk #refreshBtn,.kiosk #settingsBtn,.kiosk #tripSeg,.kiosk #dirSeg,.kiosk #onSeg,.kiosk #meCard,.kiosk #incCard,.kiosk #camsCard,.kiosk footer,.kiosk #tripNotes,.kiosk .actions button.quiet,.kiosk .summary .small{display:none!important}
+.kiosk .kclock{display:block;font-size:34px;font-weight:800;color:#a7efff;font-variant-numeric:tabular-nums}
+.kiosk .brand{font-size:26px}.kiosk #routeLine{font-size:22px;color:#fff;font-weight:700}.kiosk #updatedLine{font-size:16px}
+.kiosk main{display:grid;grid-template-columns:3fr 2fr;gap:20px;align-items:start}
+.kiosk #planC{grid-column:1 / -1}
+.kiosk .cell{height:64px;line-height:64px;font-size:30px;border-radius:10px}
+.kiosk .cells{gap:6px}.kiosk .striprow{grid-template-columns:130px 1fr;gap:12px}.kiosk .striprow .lbl{font-size:20px}
+.kiosk .breaks{height:30px}.kiosk .breaks span{font-size:18px}.kiosk .breaks.two{height:48px}.kiosk .breaks span.low{top:22px}
+.kiosk .stops{margin-left:142px;font-size:16px}.kiosk .legend{font-size:16px}
+.kiosk .card h2{font-size:26px}.kiosk .etahead{font-size:28px}.kiosk .etarow b{font-size:30px}.kiosk .etarow span{font-size:20px}
+.kiosk .summary h2{font-size:26px}.kiosk #planC .small{font-size:16px}.kiosk .pctime{font-size:24px}.kiosk .summary p{font-size:20px}
+@media(max-width:900px){.kiosk main{grid-template-columns:1fr}}
 @media(max-width:820px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:520px){.grid{grid-template-columns:1fr 1fr;gap:8px;padding:8px}.stops{font-size:10px}.striprow{grid-template-columns:60px 1fr}.stops{margin-left:68px}dialog{width:100%;max-height:100dvh;border-radius:0}}
 </style>
@@ -131,6 +147,7 @@ footer{color:var(--muted);font-size:12px;padding:16px 0 40px;border-top:1px soli
  <div class="shell">
   <div class="top">
    <div class="brand"><b>FL</b> ROAD CHECK</div>
+   <div id="kclock" class="kclock"></div>
    <button class="iconbtn" id="refreshBtn" type="button" aria-label="Refresh cameras and delays">↻ Refresh</button>
    <button class="iconbtn" id="settingsBtn" type="button" aria-label="Settings">⚙</button>
   </div>
@@ -209,7 +226,7 @@ footer{color:var(--muted);font-size:12px;padding:16px 0 40px;border-top:1px soli
 
 <script>
 'use strict';
-const APP_VERSION='4.28';
+const APP_VERSION='4.29';
 // [road, FDOT id, description, direction, lat, lon, image channel] — backup copy of FDOT's FL511 camera layer.
 const BAKED=__CAMERAS__;
 const BAKED_DATE='Nov 24, 2026';
@@ -259,6 +276,10 @@ const store={get(k,d){try{const v=localStorage.getItem(k);return v===null?d:v}ca
 const state={on:store.get('on','both'),trip:store.get('trip','commute'),dir:store.get('dir','go'),road:store.get('road','I95'),
  cams:[],camSource:'',incidents:null,incError:'',incAt:0,imgStamp:Date.now(),open:{}};
 if(!TRIPS[state.trip])state.trip='commute';
+// Morning view for a wall screen (e.g. a Home Assistant webpage card): open with ?view=morning
+// (add &dir=home for the evening). Commute, both roads, big blocks and times only. Nothing is saved.
+const QS=new URLSearchParams(location.search),KIOSK=QS.get('view')==='morning';
+if(KIOSK){state.trip='commute';state.dir=QS.get('dir')==='home'?'back':'go';state.on='both';document.documentElement.classList.add('kiosk');}
 // Cameras whose image fails to load are hidden for 6 hours, then retried.
 const DEAD_MS=6*3600e3;
 state.dead=(()=>{try{const d=JSON.parse(store.get('dead-v1','{}'));for(const k in d)if(Date.now()-d[k]>DEAD_MS)delete d[k];return d;}catch(e){return {};}})();
@@ -708,6 +729,7 @@ function render(){
  if(t.parallel)$('onSeg').replaceChildren(...['both',...roads].map(r=>el('button',{type:'button','aria-pressed':String((onRoad||'both')===r),text:r==='both'?'Both roads':'On '+ROADS[r].label,
   onclick:()=>{state.on=r;store.set('on',r);if(r!=='both'){state.road=r;store.set('road',r);}render();}})));
  if(onRoad)$('routeLine').textContent=t.route+' · on '+ROADS[onRoad].label;
+ if(KIOSK)$('routeLine').textContent=(dir==='go'?'To work':'To home')+' · '+t.route;
  const have=key&&state.incidents&&state.incidents.trip===t.id;
  const incs=have?state.incidents.list.map(r=>analyze(r,t)).filter(Boolean):[];
  const mine=(i)=>!i.dir||i.dir===travelDir(t,dir,i.road);
@@ -975,6 +997,10 @@ $('myWay').checked=store.get('myway','0')==='1';
 $('myWay').onchange=e=>{store.set('myway',e.target.checked?'1':'0');render();};
 $('showOffline').onchange=()=>render();
 $('refreshBtn').onclick=()=>{refreshImages();fetchIncidents();};
+
+/* ---------- morning view: clock, and a full reload every 6 h to pick up app updates ---------- */
+if(KIOSK){const tick=()=>{$('kclock').textContent=new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});};tick();setInterval(tick,15e3);
+ setTimeout(()=>location.reload(),6*3600e3);}
 
 /* ---------- timers: only while the app is on screen ---------- */
 setInterval(()=>{if(document.visibilityState==='visible')refreshImages();},90_000);

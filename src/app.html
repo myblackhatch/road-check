@@ -234,7 +234,7 @@ footer{color:var(--muted);font-size:12px;padding:16px 0 40px;border-top:1px soli
 
 <script>
 'use strict';
-const APP_VERSION='4.31';
+const APP_VERSION='4.32';
 // [road, FDOT id, description, direction, lat, lon, image channel] — backup copy of FDOT's FL511 camera layer.
 const BAKED=__CAMERAS__;
 const BAKED_DATE='Nov 24, 2026';
@@ -252,7 +252,9 @@ const TRIPS={
   legs:[{road:'I95',min:26.55,max:27.275},{road:'TPK',min:26.505,max:27.28}],
   pos:(road,lat,lon)=>lat,
   stops:[
-   {pos:26.50,name:'Boynton / Gateway',short:'Boynton',ex:'I-95 Exit 59 · Tpk Exit 86'},
+   {pos:26.50,name:'Gateway Blvd',short:'Gateway',ex:'I-95 Exit 59',on:'I95'}, // work end: only on I-95
+   // Getting to/from the Turnpike from Gateway: I-95 one exit south to Boynton Beach Blvd (Exit 57), ~6 mi west to Tpk Exit 86 (left turn for NB).
+   {pos:26.527,name:'Boynton Beach Blvd',short:'Boynton',ex:'I-95 Exit 57 · Tpk Exit 86',sw:15},
    {pos:26.704,name:'Okeechobee Blvd',short:'Okee',ex:'I-95 Exit 70 · Tpk Exit 99',sw:10},
    {pos:26.839,name:'PGA Blvd',short:'PGA',ex:'I-95 Exit 79 · Tpk Exit 109',sw:8},
    {pos:26.935,name:'Jupiter (Indiantown Rd)',short:'Jupiter',ex:'I-95 Exit 87 · Tpk Exit 116',sw:3},
@@ -261,6 +263,7 @@ const TRIPS={
    {pos:27.285,name:'Gatlin / PSL',short:'Gatlin',ex:'I-95 Exit 118 · Tpk Exit 142'}
   ],
   notes:['Turnpike has no exits for about 17 miles between Martin Hwy (Exit 133) and Jupiter (Exit 116). Southbound, Martin Hwy is your last chance to switch to I-95.',
+         'From Gateway, the Turnpike is via Boynton Beach Blvd: I-95 south one exit (Exit 57), then about 6 miles west to Turnpike Exit 86. Northbound entrance is a left turn.',
          'Crossover times are rough guesses for driving between the two highways on local roads.']},
  jax:{id:'jax',title:'Jacksonville',route:'PSL → I-95 → JTB (Exit 344) → Jax Beaches',go:'↑ To Jax Beaches',back:'↓ Back home',goIncreasing:true,parallel:false,
   legs:[{road:'I95',min:27.22,max:30.2515},{road:'JTB',min:-81.592,max:-81.42}],
@@ -672,7 +675,7 @@ function crossoverBefore(t,dir,i){
  const inc=increasing(t,dir),mp=mePosOn(t,i.road);
  const tp=t.pos(i.road,i.tail[1],i.tail[0]),reach=inc?Math.min(tp,i.pos):Math.max(tp,i.pos);
  const cand=inc?t.stops.slice(0,-1):t.stops.slice(1); // the origin counts, the destination doesn't
- const xs=cand.filter(s=>inc?s.pos<reach-0.003&&(mp==null||s.pos>mp):s.pos>reach+0.003&&(mp==null||s.pos<mp));
+ const xs=cand.filter(s=>!s.on).filter(s=>inc?s.pos<reach-0.003&&(mp==null||s.pos>mp):s.pos>reach+0.003&&(mp==null||s.pos<mp));
  if(!xs.length)return null;return xs.reduce((a,b)=>inc?(b.pos>a.pos?b:a):(b.pos<a.pos?b:a));}
 function pastStop(t,dir,pos,stop){return increasing(t,dir)?pos>stop.pos:pos<stop.pos;}
 function roadBeyond(t,dir,road,stop){const L=(state.aheadAll||[]).filter(x=>x.road===road&&pastStop(t,dir,x.pos,stop));
@@ -734,13 +737,17 @@ function eta(t,dir,useRoads,me,incs){
   if(i.dir&&i.dir!==travelDir(t,dir,i.road))continue;
   if(i.rel&&i.rel.far<-0.3)continue; // already behind you
   const d=i.proj!=null?i.proj:i.delayMin;if(d>i.delayMin)grew=true;delayMin+=d;if(i.closed)closures++;}
- return {miles,driveMin,delayMin,closures,grew,total:driveMin+delayMin,fromStart:!meOn};}
+ // an end that is only on one road (Gateway, on I-95): the other road needs the Boynton Beach Blvd crossover there
+ let side=0;if(t.parallel&&useRoads.length===1){const L=t.stops.length-1;
+  for(const [e,nb] of [[0,1],[L,L-1]]){const s=t.stops[e];if(!s.on||s.on===useRoads[0])continue;
+   const isStart=inc?e===0:e===L;if(isStart&&meOn)continue;side+=t.stops[nb].sw||8;}}
+ return {miles,driveMin,delayMin,closures,grew,side,total:driveMin+delayMin+side,fromStart:!meOn};}
 const hm=m=>{m=Math.round(m);return m<60?`${m} min`:`${Math.floor(m/60)} h ${String(m%60).padStart(2,'0')} min`;};
 const clock=m=>new Date(Date.now()+m*60000).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
 function etaBlock(t,dir,me,incs,have){
  const dest=(increasing(t,dir)?t.stops[t.stops.length-1]:t.stops[0]).name;
  const box=el('div',{class:'eta'});
- const note=(e)=>`${Math.round(e.miles)} mi at highway speed (${hm(e.driveMin)})`+(have?` + ${e.delayMin} min of ${e.grew?'delays ahead (with expected growth)':'reported delays ahead'}`:' (no delay data yet)')+(e.closures?` + ${e.closures} closure${e.closures>1?'s':''} with unknown delay`:'');
+ const note=(e)=>`${Math.round(e.miles)} mi at highway speed (${hm(e.driveMin)})`+(have?` + ${e.delayMin} min of ${e.grew?'delays ahead (with expected growth)':'reported delays ahead'}`:' (no delay data yet)')+(e.closures?` + ${e.closures} closure${e.closures>1?'s':''} with unknown delay`:'')+(e.side?` + ≈ ${e.side} min Gateway ⇄ Turnpike via Boynton Beach Blvd`:'');
  if(t.parallel){
   box.append(el('div',{class:'etahead',text:`🕒 Time to ${dest}${me&&!me.off?' from where you are':''}`}));
   for(const r of viewRoads(t)){const e=eta(t,dir,[r],me,incs);
@@ -956,28 +963,31 @@ function renderSummary(t,dir,have,ahead,sev,roads){
  const sc={};for(const r of roads){sc[r]=Array(t.stops.length-1).fill(0);}
  for(const i of ahead)sc[i.road][i.sec]+=i.score;
  const tot=r=>sc[r].reduce((a,b)=>a+b,0);
- const [A,B]=roads;const bestRoad=tot(A)<=tot(B)?A:B,otherRoad=bestRoad===A?B:A;
+ const last=t.stops.length-1,endsOn=r=>{let c=0;for(const [e,nb] of [[0,1],[last,last-1]]){const s=t.stops[e];if(s.on&&s.on!==r)c+=t.stops[nb].sw||8;}return c;};
+ const totE=r=>tot(r)+endsOn(r);
+ const [A,B]=roads;const bestRoad=totE(A)<=totE(B)?A:B,otherRoad=bestRoad===A?B:A;
  // dynamic program over sections in travel order, with a time penalty for crossing over at a stop
  const sw=(prevIdx,curIdx)=>{const stop=t.stops[Math.max(prevIdx,curIdx)];return stop.sw||8;};
  let cost={},path={};
- order.forEach((s,k)=>{const nc={},np={};for(const r of roads){if(k===0){nc[r]=sc[r][s];np[r]=[r];continue;}
+ order.forEach((s,k)=>{const nc={},np={};for(const r of roads){if(k===0){const o=t.stops[increasing(t,dir)?0:last];nc[r]=sc[r][s]+(o.on&&o.on!==r?(t.stops[increasing(t,dir)?1:last-1].sw||8):0);np[r]=[r];continue;}
   const stay=cost[r],o=roads.find(x=>x!==r),cross=cost[o]+sw(order[k-1],s);
   if(stay<=cross){nc[r]=stay+sc[r][s];np[r]=[...path[r],r];}else{nc[r]=cross+sc[r][s];np[r]=[...path[o],r];}}
   cost=nc;path=np;});
+ {const d=t.stops[increasing(t,dir)?last:0],nb=t.stops[increasing(t,dir)?last-1:1];if(d.on)for(const r of roads)if(r!==d.on)cost[r]+=nb.sw||8;}
  const mixRoad=cost[A]<=cost[B]?A:B,mix=path[mixRoad],mixCost=cost[mixRoad];
  const switches=mix.filter((r,k)=>k>0&&r!==mix[k-1]).length;
  const h=[];
  if(tot(A)<3&&tot(B)<3){h.push(el('h2',{text:'Both roads look clear'}),el('p',{text:'No significant problems reported on I-95 or the Turnpike in your direction.'}));}
- else if(switches&&mixCost+3<tot(bestRoad)){
+ else if(switches&&mixCost+3<totE(bestRoad)){
   const legs=[];let cur=mix[0],startK=0;
   for(let k=1;k<=mix.length;k++){if(k===mix.length||mix[k]!==cur){legs.push({road:cur,from:order[startK],to:order[k-1]});cur=mix[k];startK=k;}}
   const steps=legs.map((l,n)=>{const st=n===0?'Start on':'switch to';
    const at=n===0?'':` at ${t.stops[increasing(t,dir)?l.from:l.from+1].name}`;return `${st} ${ROADS[l.road].label}${at}`;});
   h.push(el('h2',{text:'Suggestion: mix the two roads'}),el('p',{text:steps.join(', then ')+'.'}),
    el('p',{class:'small',text:`Reported delays: I-95 ≈ ${Math.round(tot('I95'))}, Turnpike ≈ ${Math.round(tot('TPK'))} (minutes, weighted up for crashes, closures and fresh incidents). Crossover times are rough.`}));
- }else if(tot(otherRoad)-tot(bestRoad)>=3){
+ }else if(totE(otherRoad)-totE(bestRoad)>=3){
   h.push(el('h2',{text:`Suggestion: take ${ROADS[bestRoad].label}`}),
-   el('p',{text:`${ROADS[otherRoad].label} has more reported trouble in your direction (≈ ${Math.round(tot(otherRoad))} vs ≈ ${Math.round(tot(bestRoad))} weighted minutes).`}));
+   el('p',{text:`${ROADS[otherRoad].label} has more reported trouble in your direction (≈ ${Math.round(tot(otherRoad))} vs ≈ ${Math.round(tot(bestRoad))} weighted minutes`+(endsOn(bestRoad)?`, plus about ${endsOn(bestRoad)} min to get to the Turnpike via Boynton Beach Blvd`:endsOn(otherRoad)?`, and the Turnpike also needs about ${endsOn(otherRoad)} min via Boynton Beach Blvd`:'')+').'}));
  }else{h.push(el('h2',{text:'No clear winner'}),el('p',{text:`Both roads have similar reported delays (I-95 ≈ ${Math.round(tot('I95'))}, Turnpike ≈ ${Math.round(tot('TPK'))} weighted minutes). Check the cameras.`}));}
  const freshOnes=ahead.filter(i=>i.fresh);
  if(freshOnes.length)h.push(el('p',{class:'note warnnote',text:`${freshOnes.length} new serious incident${freshOnes.length>1?'s':''} (under 45 min old). Reported delay may not have caught up yet, so look at the camera.`}));

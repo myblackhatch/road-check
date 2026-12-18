@@ -241,7 +241,7 @@ footer{color:var(--muted);font-size:12px;padding:16px 0 40px;border-top:1px soli
 
 <script>
 'use strict';
-const APP_VERSION='4.39';
+const APP_VERSION='4.40';
 // [road, FDOT id, description, direction, lat, lon, image channel] — backup copy of FDOT's FL511 camera layer.
 const BAKED=__CAMERAS__;
 const BAKED_DATE='Nov 24, 2026';
@@ -266,6 +266,8 @@ const TRIPS={
    {pos:26.617,name:'Lake Worth Rd',short:'Lk Worth',ex:'I-95 Exit 64 · Tpk Exit 93',sw:22,via:'Lake Worth Rd has no I-95 exit; use 10th Ave N (Exit 64) or 6th Ave S (Exit 63)'},
    {pos:26.683,name:'Southern Blvd',short:'Southern',ex:'I-95 Exit 68 · Tpk Exit 97',sw:14},
    {pos:26.704,name:'Okeechobee Blvd',short:'Okee',ex:'I-95 Exit 70 · Tpk Exit 99',sw:18},
+   // Bee Line (SR-710) has no I-95 exit: Tpk Exit 107 (SunPass only) → Bee Line SE → Northlake Blvd east → I-95 Exit 77.
+   {pos:26.805,name:'Bee Line via Northlake Blvd',short:'Bee Line',ex:'I-95 Exit 77 · Tpk Exit 107',sw:10},
    {pos:26.839,name:'PGA Blvd',short:'PGA',ex:'I-95 Exit 79 · Tpk Exit 109',sw:12},
    {pos:26.935,name:'Jupiter (Indiantown Rd)',short:'Jupiter',ex:'I-95 Exit 87 · Tpk Exit 116',sw:3},
    {pos:27.152,name:'Martin Hwy',short:'Martin',ex:'I-95 Exit 110 · Tpk Exit 133',sw:10},

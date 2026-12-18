@@ -87,6 +87,8 @@ main{padding-top:12px}
 .follow{display:flex;gap:8px;align-items:center;font-size:14px;color:#c6d3e4;margin-top:10px}.follow input{width:20px;height:20px}
 .planc{border-left:5px solid var(--red)}.pc{border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin:10px 0;background:var(--panel2)}
 .pctime{font-size:17px;font-weight:800;color:#a7efff;margin:4px 0}.actions button.quiet{background:transparent;border-color:var(--border);color:var(--muted);font-weight:600}
+.proj{font-size:14px;font-weight:800;color:#a7efff;background:#13283a;border-left:3px solid #62d2ef;padding:6px 9px;border-radius:0 7px 7px 0;margin:6px 0}
+.proj.up{color:#ffd0e6;background:#33172a;border-left-color:#e0559f}
 .grouphead{font-size:14px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:14px 0 4px}
 .other summary{cursor:pointer;color:var(--muted);font-size:13px;padding:6px 0}
 details.sec{border:1px solid var(--border);border-radius:12px;margin:8px 0;background:var(--panel)}
@@ -226,7 +228,7 @@ footer{color:var(--muted);font-size:12px;padding:16px 0 40px;border-top:1px soli
 
 <script>
 'use strict';
-const APP_VERSION='4.29';
+const APP_VERSION='4.30';
 // [road, FDOT id, description, direction, lat, lon, image channel] — backup copy of FDOT's FL511 camera layer.
 const BAKED=__CAMERAS__;
 const BAKED_DATE='Nov 24, 2026';
@@ -673,6 +675,19 @@ function renderOnRoad(t,dir,have,vAhead,R){
 
 /* ---------- ETA: miles left at highway speed + reported delays still ahead ---------- */
 const SPEED={I95:65,TPK:68,JTB:55};
+/* ---------- 'By the time you get there': project each delay to when you'd reach it ---------- */
+// Uses how fast the delay has been changing over recent checks (needs two readings at least 4 min apart)
+// and how long until you reach the back of it at highway speed (from your spot, or from the start).
+function reachMiles(t,dir,i){if(i.rel)return i.rel.near;
+ const inc=increasing(t,dir),pts=[i.head,i.tail].map(p=>alongMi(t,i.road,p[0],p[1])).filter(Boolean);if(!pts.length)return null;
+ const total=t.parallel?legMiles(t,i.road):t.legs.reduce((a,l)=>a+legMiles(t,l.road),0);
+ return Math.min(...pts.map(a=>inc?a.mi:total-a.mi));}
+function project(t,dir,i){i.proj=null;i.reachMin=null;if(i.unconfirmed||i.minor||i.closed)return;
+ const r=reachMiles(t,dir,i);if(r==null||r<0.3)return;i.reachMin=Math.max(1,Math.round(r));
+ const tr=i.tr;if(!tr||tr.mins<4||!tr.change)return;
+ let p=i.delayMin+tr.change/tr.mins*i.reachMin;
+ p=Math.round(Math.max(0,Math.min(p,i.delayMin*3+10,i.delayMin+60))); // keep the guess from running away
+ if(Math.abs(p-i.delayMin)>=2)i.proj=p;}
 function legMiles(t,road){const L=milesLine(t,road);return L.cum[L.cum.length-1]||0;}
 function eta(t,dir,useRoads,me,incs){
  const inc=increasing(t,dir),meOn=!!(me&&!me.off);let miles=0,driveMin=0,base=0;
@@ -681,18 +696,18 @@ function eta(t,dir,useRoads,me,incs){
   if(meOn){const meMi=t.parallel?(me.by[l.road]||{}).mi:me.mi;
    if(meMi!=null){const at=t.parallel?meMi:meMi-base; rem=inc?len-Math.max(0,Math.min(len,at)):Math.max(0,Math.min(len,at));}}
   miles+=rem;driveMin+=rem/SPEED[l.road]*60;if(!t.parallel)base+=len;}
- let delayMin=0,closures=0;
+ let delayMin=0,closures=0,grew=false;
  for(const i of incs){if(!useRoads.includes(i.road)||i.unconfirmed)continue;
   if(i.dir&&i.dir!==travelDir(t,dir,i.road))continue;
   if(i.rel&&i.rel.far<-0.3)continue; // already behind you
-  delayMin+=i.delayMin;if(i.closed)closures++;}
- return {miles,driveMin,delayMin,closures,total:driveMin+delayMin,fromStart:!meOn};}
+  const d=i.proj!=null?i.proj:i.delayMin;if(d>i.delayMin)grew=true;delayMin+=d;if(i.closed)closures++;}
+ return {miles,driveMin,delayMin,closures,grew,total:driveMin+delayMin,fromStart:!meOn};}
 const hm=m=>{m=Math.round(m);return m<60?`${m} min`:`${Math.floor(m/60)} h ${String(m%60).padStart(2,'0')} min`;};
 const clock=m=>new Date(Date.now()+m*60000).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
 function etaBlock(t,dir,me,incs,have){
  const dest=(increasing(t,dir)?t.stops[t.stops.length-1]:t.stops[0]).name;
  const box=el('div',{class:'eta'});
- const note=(e)=>`${Math.round(e.miles)} mi at highway speed (${hm(e.driveMin)})`+(have?` + ${e.delayMin} min of reported delays ahead`:' (no delay data yet)')+(e.closures?` + ${e.closures} closure${e.closures>1?'s':''} with unknown delay`:'');
+ const note=(e)=>`${Math.round(e.miles)} mi at highway speed (${hm(e.driveMin)})`+(have?` + ${e.delayMin} min of ${e.grew?'delays ahead (with expected growth)':'reported delays ahead'}`:' (no delay data yet)')+(e.closures?` + ${e.closures} closure${e.closures>1?'s':''} with unknown delay`:'');
  if(t.parallel){
   box.append(el('div',{class:'etahead',text:`🕒 Time to ${dest}${me&&!me.off?' from where you are':''}`}));
   for(const r of viewRoads(t)){const e=eta(t,dir,[r],me,incs);
@@ -742,6 +757,7 @@ function render(){
  for(const i of incs)i.rel=meOn?relTo(t,dir,i,me):null;
  const behindMe=i=>i.rel&&i.far<-0.3;
  for(const i of incs)if(i.rel){i.far=i.rel.far;i.near=i.rel.near;}
+ for(const i of incs)project(t,dir,i);
  const passed=ahead.filter(behindMe);const aheadNow=ahead.filter(i=>!behindMe(i));
  state.aheadAll=aheadNow;
  const vAhead=aheadNow.filter(i=>vis(i.road)),vPassed=passed.filter(i=>vis(i.road)),vMaybe=maybe.filter(i=>vis(i.road)),vOther=other.filter(i=>vis(i.road));
@@ -790,12 +806,12 @@ function render(){
   const clusters=[];
   for(const tk of ticks){track.append(el('div',{class:'tick s'+tk.i.sev,style:`left:${tk.pc}%`,title:CAT[tk.i.cat]||'Problem'}));
    if(!tk.i.rel||tk.i.rel.near<=-0.3)continue;const n=Math.max(0,tk.i.rel.near),c=clusters[clusters.length-1];
-   if(c&&tk.pc-c.pc<3&&Math.abs(n-c.n)<1.5){c.d+=tk.i.delayMin;c.closed=c.closed||tk.i.closed;c.sev=Math.max(c.sev,tk.i.sev);}
-   else clusters.push({pc:tk.pc,n,d:tk.i.delayMin,closed:tk.i.closed,sev:tk.i.sev});}
+   if(c&&tk.pc-c.pc<3&&Math.abs(n-c.n)<1.5){c.d+=tk.i.delayMin;c.p+=tk.i.proj!=null?tk.i.proj:tk.i.delayMin;c.closed=c.closed||tk.i.closed;c.sev=Math.max(c.sev,tk.i.sev);}
+   else clusters.push({pc:tk.pc,n,d:tk.i.delayMin,p:tk.i.proj!=null?tk.i.proj:tk.i.delayMin,closed:tk.i.closed,sev:tk.i.sev});}
   let lastPc=-99,row=0,tall=false;
   for(const c of clusters){row=c.pc-lastPc<22?1-row:0;lastPc=c.pc;if(row)tall=true;
    const lab=el('div',{class:'ticklab s'+c.sev+(row?' low':''),style:`left:${Math.min(92,Math.max(8,c.pc))}%`});
-   lab.append(el('b',{text:c.n<=0.3?'here':`${c.n<10?c.n.toFixed(1):Math.round(c.n)} mi`}),el('span',{text:c.closed?'closed':c.d>0?`${c.d} min`:''}));
+   lab.append(el('b',{text:c.n<=0.3?'here':`${c.n<10?c.n.toFixed(1):Math.round(c.n)} mi`}),el('span',{text:c.closed?'closed':c.p!==c.d?`${c.d}→${c.p} min`:c.d>0?`${c.d} min`:''}));
    track.append(lab);}
   if(tall)track.classList.add('tall');
   track.append(el('div',{class:'pin',style:`left:${mePct}%`,text:'▶'}));
@@ -870,6 +886,7 @@ function incCard(t,dir,i,otherSide){
  if(i.ageMin!=null)facts.push(`started ${ago(i.ageMin)}`);
  if(isFinite(i.lastRep))facts.push(`last report ${ago(Math.round((Date.now()-i.lastRep)/60000))}`);
  card.append(el('div',{class:'facts',text:facts.join(' · ')}));
+ if(i.proj!=null&&!otherSide)card.append(el('div',{class:'proj'+(i.proj>i.delayMin?' up':''),text:`⏱ By the time you get there (≈ ${i.reachMin} min away): ≈ ${i.proj} min delay`+(i.proj>i.delayMin?', and growing':', easing')}));
  if(i.alsoHere&&i.alsoHere.length&&!otherSide){
   card.append(el('div',{class:'facts',style:'margin-top:6px',text:`Also reported here (${i.alsoHere.length}): `+i.alsoHere.map(x=>[(x.closed?'Road closed':CAT[x.cat]||'Incident'),x.delayMin?`≈ ${x.delayMin} min`:'',x.ageMin!=null?`started ${ago(x.ageMin)}`:''].filter(Boolean).join(', ')).join(' · ')}));}
  const row=el('div',{class:'camrow'});

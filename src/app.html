@@ -226,7 +226,7 @@ footer{color:var(--muted);font-size:12px;padding:16px 0 40px;border-top:1px soli
   <div class="actions"><button type="button" id="flSave">Save &amp; test</button><button type="button" id="flClear">Remove</button></div>
   <p class="status" id="flStatus" role="status"></p>
   <h3 style="margin:16px 0 4px;font-size:16px">Auto refresh</h3>
-  <label class="small"><input type="checkbox" id="autoInc" checked> Re-check delays every 5 minutes while the app is open</label>
+  <label class="small"><input type="checkbox" id="autoInc" checked> Re-check delays every 2 minutes while the app is open (5 on the wall screen)</label>
   <h3 style="margin:16px 0 4px;font-size:16px">Privacy</h3>
   <p class="small">No accounts, no tracking. Your location is only used if you tap "Use my location once": it stays in the app on this phone, is never sent to FDOT or TomTom, and is forgotten when you close the app. The app talks to: FDOT's camera list (ArcGIS), FDOT camera images (divas.cloud), and TomTom if you add a key. Each of those can see your IP address, like any website.</p>
   <div class="actions"><button type="button" id="clearCache">Reload camera list</button></div>
@@ -236,7 +236,7 @@ footer{color:var(--muted);font-size:12px;padding:16px 0 40px;border-top:1px soli
 
 <script>
 'use strict';
-const APP_VERSION='4.34';
+const APP_VERSION='4.35';
 // [road, FDOT id, description, direction, lat, lon, image channel] — backup copy of FDOT's FL511 camera layer.
 const BAKED=__CAMERAS__;
 const BAKED_DATE='Nov 24, 2026';
@@ -1082,7 +1082,9 @@ setInterval(()=>{if(document.visibilityState==='visible')refreshImages();},90_00
 setInterval(()=>{if(state.follow&&document.visibilityState==='visible'&&!idleCheck())locateOnce(true);},60_000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){if(!idleCheck()&&state.follow)locateOnce(true);markActive();}});
 for(const ev of ['pointerdown','keydown','scroll'])addEventListener(ev,()=>{const l=+store.get('last-active','0');if(Date.now()-l>30e3)markActive();},{passive:true});
-setInterval(()=>{if(document.visibilityState==='visible'&&store.get('auto-inc','1')==='1')fetchIncidents();},300_000);
+// delays: every 2 min on a phone; every 5 min on the always-on wall screen, to stay well inside TomTom's free daily limit
+const INC_EVERY=KIOSK?300_000:120_000;
+setInterval(()=>{if(document.visibilityState==='visible'&&store.get('auto-inc','1')==='1')fetchIncidents();},INC_EVERY);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&Date.now()-state.incAt>120_000){refreshImages();fetchIncidents();}});
 
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});

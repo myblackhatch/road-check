@@ -89,7 +89,7 @@ main{padding-top:12px}
 .breaks span{position:absolute;top:0;transform:translateX(-50%);font-size:11px;font-weight:700;color:#c6d3e4;white-space:nowrap;line-height:1.2}
 .breaks.xt{height:34px}.breaks.xt.two{height:58px}.breaks.xt span.low{top:27px}
 .breaks small{display:block;font-size:10px;font-weight:600;color:#8fa3bd;text-align:center}.breaks small.timed{color:#7fe0ae}
-.breaks.two span{font-size:10px}.breaks span.low{top:15px}.breaks span.first{transform:none}.breaks span.last{transform:translateX(-100%)}
+.breaks.two span{font-size:10px}.breaks span.low{top:15px}.breaks span.first{transform:none}.breaks span.last{transform:translateX(-78%)}
 .breaks .tickmark{position:absolute;bottom:0;width:1px;height:5px;background:#8fa3bd}.breaks.two .tickmark{height:5px}
 .follow{display:flex;gap:8px;align-items:center;font-size:14px;color:#c6d3e4;margin-top:10px}.follow input{width:20px;height:20px}
 .planc{border-left:5px solid var(--red)}.pc{border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin:10px 0;background:var(--panel2)}
@@ -241,7 +241,7 @@ footer{color:var(--muted);font-size:12px;padding:16px 0 40px;border-top:1px soli
 
 <script>
 'use strict';
-const APP_VERSION='4.40';
+const APP_VERSION='4.41';
 // [road, FDOT id, description, direction, lat, lon, image channel] — backup copy of FDOT's FL511 camera layer.
 const BAKED=__CAMERAS__;
 const BAKED_DATE='Nov 24, 2026';
@@ -847,6 +847,10 @@ function render(){
   renderPlanC();}
  // strip
  const strip=$('strip');strip.replaceChildren();
+ // block widths: the stretch past the last crossover at an end that is only on one road (Boynton Beach Blvd → Gateway end)
+ // is never driven on the highway, so it's a thin sliver instead of a full block
+ const secW=i=>{const a=t.stops[i],b=t.stops[i+1];return t.parallel&&(a.on||b.on)?0.25:1;};
+ const wTot=order.reduce((x,i)=>x+secW(i),0),pctAt=k=>order.slice(0,k).reduce((x,i)=>x+secW(i),0)/wTot*100;
  for(const r of roads){
   if(!vis(r))continue;
   if(!t.parallel&&r!=='I95')continue; // series trip: one combined row
@@ -857,7 +861,7 @@ function render(){
    const dm=t.parallel?dly[r][i]:roads.reduce((a,x)=>a+dly[x][i],0),cl=t.parallel?cls[r][i]:roads.reduce((a,x)=>a+cls[x][i],0);
    const lab=s<0?'':cl?'✕':dm>0?String(dm):'';
    const name=sectionName(t,i,dir);
-   cells.append(el('button',{type:'button',class:'cell '+(s<0?'na':'s'+s)+(isPast(i)?' past':'')+(i===meSec&&(!t.parallel||r===me.road)?' here':''),title:name+(i===meSec?' (you are here)':''),'aria-label':`${t.parallel?ROADS[r].label+', ':''}${name}: ${s<0?'no delay data':['clear','slow or incident','major or closed'][s]}${cl?', road closed':dm?`, about ${dm} minutes of delay`:''}`,onclick:()=>jumpTo(r,i),text:lab}));
+   cells.append(el('button',{type:'button',style:`flex:${secW(i)}`,class:'cell '+(s<0?'na':'s'+s)+(isPast(i)?' past':'')+(i===meSec&&(!t.parallel||r===me.road)?' here':''),title:name+(i===meSec?' (you are here)':''),'aria-label':`${t.parallel?ROADS[r].label+', ':''}${name}: ${s<0?'no delay data':['clear','slow or incident','major or closed'][s]}${cl?', road closed':dm?`, about ${dm} minutes of delay`:''}`,onclick:()=>jumpTo(r,i),text:lab}));
   }
   row.append(cells);strip.append(row);
  }
@@ -865,7 +869,7 @@ function render(){
  if(meOn){
   const n=order.length;
   const frac=(road,lat,lon)=>{const p=t.pos(road,lat,lon),i=sectionIndex(t,p),a=t.stops[i].pos,b=t.stops[i+1].pos;
-   let f=Math.max(0,Math.min(1,(p-a)/(b-a||1)));if(!increasing(t,dir))f=1-f;return Math.max(0,Math.min(100,(order.indexOf(i)+f)/n*100));};
+   let f=Math.max(0,Math.min(1,(p-a)/(b-a||1)));if(!increasing(t,dir))f=1-f;const k=order.indexOf(i);return Math.max(0,Math.min(100,pctAt(k)+f*secW(i)/wTot*100));};
   const mePct=frac(me.road,state.me.lat,state.me.lon);
   const track=el('div',{class:'track',role:'img','aria-label':`You are about ${Math.round(mePct)}% of the way along this route`});
   track.append(el('div',{class:'fill',style:`width:${mePct}%`}));
@@ -891,8 +895,8 @@ function render(){
   // commute: each crossover shows how long switching roads takes there (green = timed on a real drive, grey ~ = estimate)
   for(let k=1;k<n;k++){const st=t.stops[inc?k:n-k];const xt=t.parallel&&!st.on?el('small',{class:st.timed?'timed':'',text:`${st.timed?'':'~'}${st.sw||8} min`}):null;
    const sp=el('span',{title:st.name+(st.ex?' · '+st.ex:'')+(xt?` · switching roads takes ${st.timed?'':'about '}${st.sw||8} min${st.timed?' (timed)':' (estimate)'}`:'')},st.short||st.name,xt);
-   sp.style.left=(k/n*100)+'%';if(n>(t.parallel?6:7)&&!(k%2))sp.classList.add('low');
-   labs.append(el('i',{class:'tickmark',style:`left:${k/n*100}%`}),sp);}
+   sp.style.left=pctAt(k)+'%';if(pctAt(k)>90)sp.classList.add('last');else if(pctAt(k)<10)sp.classList.add('first');if(n>(t.parallel?6:7)&&!(k%2))sp.classList.add('low');
+   labs.append(el('i',{class:'tickmark',style:`left:${pctAt(k)}%`}),sp);}
   strip.prepend(el('div',{class:'striprow breakrow'},el('span',{class:'lbl'}),labs)); // above the blocks, so the You bar can't push it down
   const a0=t.stops[inc?0:n],a1=t.stops[inc?n:0];
   strip.append(el('div',{class:'stops'},el('span',{text:'Start: '+a0.name}),el('span',{text:'→'}),el('span',{text:'End: '+a1.name})));}

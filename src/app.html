@@ -31,6 +31,8 @@ header{background:rgba(11,16,32,.96);border-bottom:1px solid var(--border);backd
 .seg{display:flex;gap:4px;background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:4px}
 .seg button{flex:1;border:0;background:transparent;color:var(--muted);border-radius:8px;padding:9px 10px;font-weight:750;min-height:40px}
 .seg button[aria-pressed="true"]{background:#285777;color:#fff}
+#onSeg{align-items:center}#onSeg .onlbl{font-weight:800;color:#c6d3e4;padding:0 6px 0 8px;white-space:nowrap}#onSeg .onhint{font-size:11px;color:var(--muted);padding:0 6px;white-space:nowrap}
+.nexthd{font-size:15px;margin:12px 0 2px;padding-top:10px;border-top:1px solid var(--border)}
 .rows{display:grid;gap:8px;padding-bottom:10px}
 .meta{font-size:12px;color:var(--muted);display:flex;gap:10px;flex-wrap:wrap;justify-content:space-between}
 main{padding-top:12px}
@@ -239,7 +241,7 @@ footer{color:var(--muted);font-size:12px;padding:16px 0 40px;border-top:1px soli
 
 <script>
 'use strict';
-const APP_VERSION='4.37';
+const APP_VERSION='4.38';
 // [road, FDOT id, description, direction, lat, lon, image channel] — backup copy of FDOT's FL511 camera layer.
 const BAKED=__CAMERAS__;
 const BAKED_DATE='Nov 24, 2026';
@@ -602,9 +604,10 @@ function renderMe(t,dir,me){const box=$('meCard');box.replaceChildren();
  const row=el('div',{class:'actions'});
  row.append(el('button',{type:'button',text:state.me?'📍 Update with my location':'📍 Use my location once',onclick:locateOnce}));
  const sel=el('select',{'aria-label':'Pick the mile marker or camera you are near'});sel.append(el('option',{value:'',text:'…or pick where you are'}));
- const cams=viewRoads(t).flatMap(r=>camsFor(t,r)).sort((a,b)=>{const pa=t.pos(a.road,a.lat,a.lon),pb=t.pos(b.road,b.lat,b.lon);return increasing(t,dir)?pa-pb:pb-pa;});
+ const pr=onRoadOf(t)?[onRoadOf(t)]:viewRoads(t); // spot picker: only your road once you've said which one
+ const cams=pr.flatMap(r=>camsFor(t,r)).sort((a,b)=>{const pa=t.pos(a.road,a.lat,a.lon),pb=t.pos(b.road,b.lat,b.lon);return increasing(t,dir)?pa-pb:pb-pa;});
  // One list in driving order; with both roads showing, each line starts with its road (once).
- const seen=new Set(),many=viewRoads(t).length>1;
+ const seen=new Set(),many=pr.length>1;
  for(const c of cams){const mi=mmInfo(c);const k=c.road+'|'+(mi?Math.round(mi.mm):c.desc);if(seen.has(k))continue;seen.add(k);
   sel.append(el('option',{value:c.key,text:(many?ROADS[c.road].label+' · ':'')+pickLabel(c,mi)}));}
  sel.onchange=()=>{const c=state.cams.find(x=>x.key===sel.value);if(c){if(state.follow){state.follow=false;store.set('follow','0');}state.me={lat:c.lat,lon:c.lon,at:Date.now(),src:'manual'};state.meMsg='';render();}};
@@ -675,7 +678,7 @@ function openPlanC(){state.planCOpen=true;renderPlanC();if(Date.now()-state.plan
 
 /* ---------- 'I'm on' road + crossovers ---------- */
 function onRoadOf(t){return t.parallel&&state.on!=='both'&&t.legs.some(l=>l.road===state.on)?state.on:null;}
-function viewRoads(t){const r=onRoadOf(t);return r?[r]:t.legs.map(l=>l.road);}
+function viewRoads(t){return t.legs.map(l=>l.road);} // both bars always; 'On I-95/Turnpike' only tells the planner where you are
 function exitOn(stop,road){const m=(road==='I95'?/I-95 Exit (\d+)/:/Tpk Exit (\d+)/).exec(stop.ex||'');return m?'Exit '+m[1]:'';}
 function mePosOn(t,road){return state.me&&state.meOn?t.pos(road,state.me.lat,state.me.lon):null;}
 // Last place to switch roads before you reach this problem (and still ahead of you, if your spot is set).
@@ -696,7 +699,16 @@ function crossLine(t,dir,i){if(!t.parallel)return null;const other=t.legs.map(l=
  if(!x)return el('div',{class:'xover none',text:`↪ No crossover left before this one on ${ROADS[i.road].label}.`});
  const mi=milesToStop(t,i.road,x);
  return el('div',{class:'xover',text:`↪ Last place to switch before it: ${x.name} (${ROADS[i.road].label} ${exitOn(x,i.road)} → ${ROADS[other].label} ${exitOn(x,other)})`+(mi!=null?` · ${mi<10?mi.toFixed(1):Math.round(mi)} mi ahead`:'')+` · switching takes ${x.timed?'':'~'}${x.sw||8} min · ${beyondText(roadBeyond(t,dir,other,x),other)}`});}
-function renderOnRoad(t,dir,have,vAhead,R){
+function renderOnRoad(t,dir,have,vAhead,R,extra){
+ if(extra){const inc=increasing(t,dir);const real=vAhead.filter(i=>i.sev>=1).sort((a,b)=>inc?a.pos-b.pos:b.pos-a.pos);if(!real.length)return [];
+  const n=real[0];const near=nearestCam(t,R,n.head,travelDir(t,dir,R));const mm=near?mmOf(near.c):null;
+  const what=(n.closed?'Road closed':CAT[n.cat]||'Problem')+(n.delayMin?`, ≈ ${n.delayMin} min`:'');
+  const dist=n.rel&&n.rel.near>0.3?` · ${n.rel.near<10?n.rel.near.toFixed(1):Math.round(n.rel.near)} mi ahead`:'';
+  const out=[el('h3',{class:'nexthd',text:`Next trouble on ${ROADS[R].label}: ${what}`}),el('p',{class:'small',text:`${mm!=null?'Near MM '+Math.round(mm):near?'Near '+near.c.desc:''}${dist}${n.ageMin!=null?` · started ${ago(n.ageMin)}`:''}`})];
+  const x=crossoverBefore(t,dir,n);const other=t.legs.map(l=>l.road).find(r=>r!==R);
+  if(!x)out.push(el('p',{class:'note warnnote',text:`No crossover left before it on ${ROADS[R].label}.`}));
+  else{const mi=milesToStop(t,R,x);out.push(el('p',{class:'note',text:`↪ Last place to switch before it: ${x.name} (${ROADS[R].label} ${exitOn(x,R)} → ${ROADS[other].label} ${exitOn(x,other)})`+(mi!=null?` · ${mi<10?mi.toFixed(1):Math.round(mi)} mi ahead`:'')+` · switching takes ${x.timed?'':'~'}${x.sw||8} min`}));}
+  return out;}
  const box=$('summary');box.className='card summary';const other=t.legs.map(l=>l.road).find(r=>r!==R);
  if(!store.get('tt-key','')){box.replaceChildren(el('h2',{text:`Cameras ready for ${ROADS[R].label}`}),el('p',{text:'Add a free TomTom key in Settings to get delay alerts.'}));return;}
  if(state.incError&&!have){box.classList.add('warn');box.replaceChildren(el('h2',{text:'Delays unavailable'}),el('p',{text:state.incError}));return;}
@@ -787,10 +799,11 @@ function render(){
  updateMeta();
 
  const roads=t.legs.map(l=>l.road);
- const onRoad=onRoadOf(t),vis=r=>!onRoad||r===onRoad;
+ const onRoad=onRoadOf(t),vis=r=>true;
  $('onSeg').classList.toggle('hidden',!t.parallel);
- if(t.parallel)$('onSeg').replaceChildren(...['both',...roads].map(r=>el('button',{type:'button','aria-pressed':String((onRoad||'both')===r),text:r==='both'?'Both roads':'On '+ROADS[r].label,
-  onclick:()=>{state.on=r;store.set('on',r);if(r!=='both'){state.road=r;store.set('road',r);}render();}})));
+ if(t.parallel)$('onSeg').replaceChildren(el('span',{class:'onlbl',text:'I\'m on:'}),...roads.map(r=>el('button',{type:'button','aria-pressed':String(onRoad===r),text:ROADS[r].label,
+  onclick:()=>{const v=state.on===r?'both':r;state.on=v;store.set('on',v);if(v!=='both'){state.road=r;store.set('road',r);}render();}})),
+  el('span',{class:'onhint',text:onRoad?'tap again to clear':'not on yet'}));
  if(onRoad)$('routeLine').textContent=t.route+' · on '+ROADS[onRoad].label;
  if(KIOSK)$('routeLine').textContent=(dir==='go'?'To work':'To home')+' · '+t.route;
  const ttHave=!!(key&&state.incidents&&state.incidents.trip===t.id),flFeats=state.fl&&state.fl.feats||[];
@@ -820,7 +833,8 @@ function render(){
  const dly={},cls={};for(const r of roads){dly[r]=Array(t.stops.length-1).fill(0);cls[r]=Array(t.stops.length-1).fill(0);}
  for(const i of aheadNow){dly[i.road][i.sec]+=i.delayMin;if(i.closed)cls[i.road][i.sec]++;}
 
- if(onRoad)renderOnRoad(t,dir,have,vAhead,onRoad);else renderSummary(t,dir,have,aheadNow,sev,roads);
+ renderSummary(t,dir,have,aheadNow,sev,roads,onRoad,s=>isPast(s)||s===meSec);
+ if(onRoad&&have&&store.get('tt-key',''))for(const n of renderOnRoad(t,dir,have,vAhead.filter(i=>i.road===onRoad),onRoad,true))$('summary').append(n);
  $('summary').prepend(etaBlock(t,dir,me,incs,have));
  {const nuke=have&&bothClosed(t,dir,aheadNow);const was=state.planCAuto;state.planCAuto=nuke;
   if(nuke&&(!was||Date.now()-state.planCAt>300e3||!state.planCData||state.planCData.dir!==dir))loadPlanC();
@@ -951,7 +965,7 @@ function incCard(t,dir,i,otherSide){
  return card;
 }
 
-function renderSummary(t,dir,have,ahead,sev,roads){
+function renderSummary(t,dir,have,ahead,sev,roads,onRoad,locked){
  const box=$('summary');box.className='card summary';
  const key=store.get('tt-key','');
  if(!key){box.replaceChildren(el('h2',{text:'Cameras ready'}),el('p',{text:`Cameras are in driving order for ${dir==='go'?t.go.replace(/^\W+/,''):t.back.replace(/^\W+/,'')}. Add a free TomTom key in Settings to get delay alerts and a suggestion.`}));return;}
@@ -979,7 +993,8 @@ function renderSummary(t,dir,have,ahead,sev,roads){
  // dynamic program over sections in travel order, with a time penalty for crossing over at a stop
  const sw=(prevIdx,curIdx)=>{const stop=t.stops[Math.max(prevIdx,curIdx)];return stop.sw||8;};
  let cost={},path={};
- order.forEach((s,k)=>{const nc={},np={};for(const r of roads){if(k===0){const o=t.stops[increasing(t,dir)?0:last];nc[r]=sc[r][s]+(o.on&&o.on!==r?(t.stops[increasing(t,dir)?1:last-1].sw||8):0);np[r]=[r];continue;}
+ order.forEach((s,k)=>{const nc={},np={};for(const r of roads){if(onRoad&&r!==onRoad&&(k===0||locked(s))){nc[r]=Infinity;np[r]=[r];continue;} // you're on onRoad until the next crossover ahead of you
+  if(k===0){const o=t.stops[increasing(t,dir)?0:last];nc[r]=sc[r][s]+(!onRoad&&o.on&&o.on!==r?(t.stops[increasing(t,dir)?1:last-1].sw||8):0);np[r]=[r];continue;}
   const stay=cost[r],o=roads.find(x=>x!==r),cross=cost[o]+sw(order[k-1],s);
   if(stay<=cross){nc[r]=stay+sc[r][s];np[r]=[...path[r],r];}else{nc[r]=cross+sc[r][s];np[r]=[...path[o],r];}}
   cost=nc;path=np;});
@@ -987,6 +1002,19 @@ function renderSummary(t,dir,have,ahead,sev,roads){
  const mixRoad=cost[A]<=cost[B]?A:B,mix=path[mixRoad],mixCost=cost[mixRoad];
  const switches=mix.filter((r,k)=>k>0&&r!==mix[k-1]).length;
  const h=[];
+ if(onRoad){const R=onRoad,O=roads.find(x=>x!==R),mine=path[R]?cost[R]:Infinity,best=Math.min(cost[A],cost[B]);
+  const legs=[];let cur=mix[0],startK=0;for(let k=1;k<=mix.length;k++){if(k===mix.length||mix[k]!==cur){legs.push({road:cur,from:order[startK]});cur=mix[k];startK=k;}}
+  const at=l=>t.stops[increasing(t,dir)?l.from:l.from+1];
+  if(tot(A)<3&&tot(B)<3)h.push(el('h2',{text:`Stay on ${ROADS[R].label}`}),el('p',{text:'Both roads look clear in your direction.'}));
+  else if(switches&&best+3<mine){const first=legs[1];const x=at(first);
+   h.push(el('h2',{text:`Switch to ${ROADS[first.road].label} at ${x.name}`}),
+    el('p',{text:`${ROADS[R].label} ${exitOn(x,R)} → ${ROADS[first.road].label} ${exitOn(x,first.road)}, switching takes ${x.timed?'':'about '}${x.sw||8} min${x.timed?' (timed)':''}.`+(legs.length>2?` Then back to ${ROADS[legs[2].road].label} at ${at(legs[2]).name}.`:'')}),
+    el('p',{class:'small',text:`Saves ≈ ${Math.round(mine-best)} min vs staying on ${ROADS[R].label} (reported delays, weighted up for crashes, closures and fresh incidents, plus switching time).`}));}
+  else h.push(el('h2',{text:`Stay on ${ROADS[R].label}`}),el('p',{text:tot(O)>=tot(R)?`${ROADS[O].label} has as much or more trouble ahead.`:`${ROADS[O].label} has less reported trouble, but switching doesn't pay off once you count the crossover time and where that road's problems are.`}),
+   el('p',{class:'small',text:`Delays ahead: ${ROADS[R].label} ≈ ${Math.round(tot(R))}, ${ROADS[O].label} ≈ ${Math.round(tot(O))} weighted min.`}));
+  const freshOnes=ahead.filter(i=>i.fresh);
+  if(freshOnes.length)h.push(el('p',{class:'note warnnote',text:`${freshOnes.length} new serious incident${freshOnes.length>1?'s':''} (under 45 min old). Reported delay may not have caught up yet, so look at the camera.`}));
+  box.replaceChildren(...h);return;}
  if(tot(A)<3&&tot(B)<3){h.push(el('h2',{text:'Both roads look clear'}),el('p',{text:'No significant problems reported on I-95 or the Turnpike in your direction.'}));}
  else if(switches&&mixCost+3<totE(bestRoad)){
   const legs=[];let cur=mix[0],startK=0;
@@ -1006,8 +1034,7 @@ function renderSummary(t,dir,have,ahead,sev,roads){
 
 function renderCams(t,dir,roads,sev,have){
  const roadSeg=$('roadSeg');
- if(t.parallel&&onRoadOf(t)){roadSeg.classList.add('hidden');state.road=onRoadOf(t);}
- else if(t.parallel){roadSeg.classList.remove('hidden');if(!roads.includes(state.road))state.road=roads[0];
+ if(t.parallel){roadSeg.classList.remove('hidden');if(!roads.includes(state.road))state.road=roads[0];
   roadSeg.replaceChildren(...roads.map(r=>el('button',{type:'button','aria-pressed':String(r===state.road),text:ROADS[r].label,onclick:()=>{state.road=r;store.set('road',r);render();}})));}
  else roadSeg.classList.add('hidden');
  $('camSource').textContent=state.camSource;

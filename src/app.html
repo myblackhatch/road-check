@@ -241,7 +241,7 @@ footer{color:var(--muted);font-size:12px;padding:16px 0 40px;border-top:1px soli
 
 <script>
 'use strict';
-const APP_VERSION='4.38';
+const APP_VERSION='4.39';
 // [road, FDOT id, description, direction, lat, lon, image channel] — backup copy of FDOT's FL511 camera layer.
 const BAKED=__CAMERAS__;
 const BAKED_DATE='Nov 24, 2026';
@@ -270,7 +270,7 @@ const TRIPS={
    {pos:26.935,name:'Jupiter (Indiantown Rd)',short:'Jupiter',ex:'I-95 Exit 87 · Tpk Exit 116',sw:3},
    {pos:27.152,name:'Martin Hwy',short:'Martin',ex:'I-95 Exit 110 · Tpk Exit 133',sw:10},
    {pos:27.21,name:'Becker Rd',short:'Becker',ex:'I-95 Exit 114 · Tpk Exit 138',sw:6},
-   {pos:27.285,name:'Gatlin / PSL',short:'Gatlin',ex:'I-95 Exit 118 · Tpk Exit 142'}
+   {pos:27.285,name:'Gatlin / PSL',short:'Gatlin',ex:'I-95 Exit 118 · Tpk Exit 142',end:{I95:13,TPK:2}} // minutes of local roads from each highway's exit to home (estimate)
   ],
   notes:['Turnpike has no exits for about 17 miles between Martin Hwy (Exit 133) and Jupiter (Exit 116). Southbound, Martin Hwy is your last chance to switch to I-95.',
          'From Gateway, the Turnpike is via Boynton Beach Blvd: I-95 south one exit (Exit 57), then about 6 miles west to Turnpike Exit 86. Northbound entrance is a left turn. Timed at 21 min in Friday rush hour.',
@@ -677,6 +677,10 @@ function renderPlanC(auto){const t=trip(),box=$('planC');
 function openPlanC(){state.planCOpen=true;renderPlanC();if(Date.now()-state.planCAt>300e3||!state.planCData||state.planCData.dir!==state.dir)loadPlanC();$('planC').scrollIntoView({behavior:'smooth',block:'start'});}
 
 /* ---------- 'I'm on' road + crossovers ---------- */
+// Minutes of local roads between a route end and the highway: 'end' gives per-road minutes;
+// 'on' means the end is only on that road and the other needs the next crossover.
+function endMin(t,idx,road){const s=t.stops[idx];if(!s)return 0;if(s.end)return s.end[road]||0;
+ if(s.on&&s.on!==road){const nb=t.stops[idx===0?1:idx-1];return nb.sw||8;}return 0;}
 function onRoadOf(t){return t.parallel&&state.on!=='both'&&t.legs.some(l=>l.road===state.on)?state.on:null;}
 function viewRoads(t){return t.legs.map(l=>l.road);} // both bars always; 'On I-95/Turnpike' only tells the planner where you are
 function exitOn(stop,road){const m=(road==='I95'?/I-95 Exit (\d+)/:/Tpk Exit (\d+)/).exec(stop.ex||'');return m?'Exit '+m[1]:'';}
@@ -759,15 +763,14 @@ function eta(t,dir,useRoads,me,incs){
   const d=i.proj!=null?i.proj:i.delayMin;if(d>i.delayMin)grew=true;delayMin+=d;if(i.closed)closures++;}
  // an end that is only on one road (Gateway, on I-95): the other road needs the Boynton Beach Blvd crossover there
  let side=0;if(t.parallel&&useRoads.length===1){const L=t.stops.length-1;
-  for(const [e,nb] of [[0,1],[L,L-1]]){const s=t.stops[e];if(!s.on||s.on===useRoads[0])continue;
-   const isStart=inc?e===0:e===L;if(isStart&&meOn)continue;side+=t.stops[nb].sw||8;}}
+  for(const e of [0,L]){const isStart=inc?e===0:e===L;if(isStart&&meOn)continue;side+=endMin(t,e,useRoads[0]);}}
  return {miles,driveMin,delayMin,closures,grew,side,total:driveMin+delayMin+side,fromStart:!meOn};}
 const hm=m=>{m=Math.round(m);return m<60?`${m} min`:`${Math.floor(m/60)} h ${String(m%60).padStart(2,'0')} min`;};
 const clock=m=>new Date(Date.now()+m*60000).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
 function etaBlock(t,dir,me,incs,have){
  const dest=(increasing(t,dir)?t.stops[t.stops.length-1]:t.stops[0]).name;
  const box=el('div',{class:'eta'});
- const note=(e)=>`${Math.round(e.miles)} mi at highway speed (${hm(e.driveMin)})`+(have?` + ${e.delayMin} min of ${e.grew?'delays ahead (with expected growth)':'reported delays ahead'}`:' (no delay data yet)')+(e.closures?` + ${e.closures} closure${e.closures>1?'s':''} with unknown delay`:'')+(e.side?` + ≈ ${e.side} min Gateway ⇄ Turnpike via Boynton Beach Blvd`:'');
+ const note=(e)=>`${Math.round(e.miles)} mi at highway speed (${hm(e.driveMin)})`+(have?` + ${e.delayMin} min of ${e.grew?'delays ahead (with expected growth)':'reported delays ahead'}`:' (no delay data yet)')+(e.closures?` + ${e.closures} closure${e.closures>1?'s':''} with unknown delay`:'')+(e.side?` + ≈ ${e.side} min of local roads at the ends`:'');
  if(t.parallel){
   box.append(el('div',{class:'etahead',text:`🕒 Time to ${dest}${me&&!me.off?' from where you are':''}`}));
   for(const r of viewRoads(t)){const e=eta(t,dir,[r],me,incs);
@@ -891,7 +894,7 @@ function render(){
   strip.prepend(el('div',{class:'striprow breakrow'},el('span',{class:'lbl'}),labs)); // above the blocks, so the You bar can't push it down
   const a0=t.stops[inc?0:n],a1=t.stops[inc?n:0];
   strip.append(el('div',{class:'stops'},el('span',{text:'Start: '+a0.name}),el('span',{text:'→'}),el('span',{text:'End: '+a1.name})));}
- $('tripNotes').replaceChildren(...t.notes.map(n=>el('p',{class:'note'+(n.startsWith('Turnpike has no exits')?' warnnote':''),text:n})));
+ $('tripNotes').replaceChildren(); // notes removed by request: the bars say it
 
  // incidents
  const list=$('incList');list.replaceChildren();
@@ -987,18 +990,18 @@ function renderSummary(t,dir,have,ahead,sev,roads,onRoad,locked){
  const sc={};for(const r of roads){sc[r]=Array(t.stops.length-1).fill(0);}
  for(const i of ahead)sc[i.road][i.sec]+=i.score;
  const tot=r=>sc[r].reduce((a,b)=>a+b,0);
- const last=t.stops.length-1,endsOn=r=>{let c=0;for(const [e,nb] of [[0,1],[last,last-1]]){const s=t.stops[e];if(s.on&&s.on!==r)c+=t.stops[nb].sw||8;}return c;};
+ const last=t.stops.length-1,endsOn=r=>endMin(t,0,r)+endMin(t,last,r);
  const totE=r=>tot(r)+endsOn(r);
  const [A,B]=roads;const bestRoad=totE(A)<=totE(B)?A:B,otherRoad=bestRoad===A?B:A;
  // dynamic program over sections in travel order, with a time penalty for crossing over at a stop
  const sw=(prevIdx,curIdx)=>{const stop=t.stops[Math.max(prevIdx,curIdx)];return stop.sw||8;};
  let cost={},path={};
  order.forEach((s,k)=>{const nc={},np={};for(const r of roads){if(onRoad&&r!==onRoad&&(k===0||locked(s))){nc[r]=Infinity;np[r]=[r];continue;} // you're on onRoad until the next crossover ahead of you
-  if(k===0){const o=t.stops[increasing(t,dir)?0:last];nc[r]=sc[r][s]+(!onRoad&&o.on&&o.on!==r?(t.stops[increasing(t,dir)?1:last-1].sw||8):0);np[r]=[r];continue;}
+  if(k===0){const o=t.stops[increasing(t,dir)?0:last];nc[r]=sc[r][s]+(onRoad?0:endMin(t,increasing(t,dir)?0:last,r));np[r]=[r];continue;}
   const stay=cost[r],o=roads.find(x=>x!==r),cross=cost[o]+sw(order[k-1],s);
   if(stay<=cross){nc[r]=stay+sc[r][s];np[r]=[...path[r],r];}else{nc[r]=cross+sc[r][s];np[r]=[...path[o],r];}}
   cost=nc;path=np;});
- {const d=t.stops[increasing(t,dir)?last:0],nb=t.stops[increasing(t,dir)?last-1:1];if(d.on)for(const r of roads)if(r!==d.on)cost[r]+=nb.sw||8;}
+ for(const r of roads)cost[r]+=endMin(t,increasing(t,dir)?last:0,r); // local roads from the last exit to the end
  const mixRoad=cost[A]<=cost[B]?A:B,mix=path[mixRoad],mixCost=cost[mixRoad];
  const switches=mix.filter((r,k)=>k>0&&r!==mix[k-1]).length;
  const h=[];
@@ -1025,7 +1028,7 @@ function renderSummary(t,dir,have,ahead,sev,roads,onRoad,locked){
    el('p',{class:'small',text:`Reported delays: I-95 ≈ ${Math.round(tot('I95'))}, Turnpike ≈ ${Math.round(tot('TPK'))} (minutes, weighted up for crashes, closures and fresh incidents). Crossover times are rough.`}));
  }else if(totE(otherRoad)-totE(bestRoad)>=3){
   h.push(el('h2',{text:`Suggestion: take ${ROADS[bestRoad].label}`}),
-   el('p',{text:`${ROADS[otherRoad].label} has more reported trouble in your direction (≈ ${Math.round(tot(otherRoad))} vs ≈ ${Math.round(tot(bestRoad))} weighted minutes`+(endsOn(bestRoad)?`, plus about ${endsOn(bestRoad)} min to get to the Turnpike via Boynton Beach Blvd`:endsOn(otherRoad)?`, and the Turnpike also needs about ${endsOn(otherRoad)} min via Boynton Beach Blvd`:'')+').'}));
+   el('p',{text:`${ROADS[otherRoad].label} has more reported trouble in your direction (≈ ${Math.round(tot(otherRoad))} vs ≈ ${Math.round(tot(bestRoad))} weighted minutes`+(endsOn(bestRoad)?`, plus ≈ ${endsOn(bestRoad)} min of local roads at the ends vs ≈ ${endsOn(otherRoad)}`:'')+').'}));
  }else{h.push(el('h2',{text:'No clear winner'}),el('p',{text:`Both roads have similar reported delays (I-95 ≈ ${Math.round(tot('I95'))}, Turnpike ≈ ${Math.round(tot('TPK'))} weighted minutes). Check the cameras.`}));}
  const freshOnes=ahead.filter(i=>i.fresh);
  if(freshOnes.length)h.push(el('p',{class:'note warnnote',text:`${freshOnes.length} new serious incident${freshOnes.length>1?'s':''} (under 45 min old). Reported delay may not have caught up yet, so look at the camera.`}));

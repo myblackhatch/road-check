@@ -196,7 +196,6 @@ footer{color:var(--muted);font-size:12px;padding:16px 0 40px;border-top:1px soli
   <h3 style="margin:0 0 4px;font-size:16px">Delay alerts (TomTom)</h3>
   <p class="small">Free key from developer.tomtom.com, no credit card. TomTom only sees the highway areas being checked, never your location.</p>
   <div class="field"><label for="keyInput">TomTom API key</label><input id="keyInput" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your key"></div>
-  <div class="actions"><button type="button" id="keyShow">Show key</button><button type="button" id="keyCopy">Copy key</button></div>
   <div class="actions"><button type="button" id="keySave">Save &amp; test</button><button type="button" id="keyClear">Remove key</button></div>
   <p class="status" id="keyStatus" role="status"></p>
   <h3 style="margin:16px 0 4px;font-size:16px">Auto refresh</h3>
@@ -210,7 +209,7 @@ footer{color:var(--muted);font-size:12px;padding:16px 0 40px;border-top:1px soli
 
 <script>
 'use strict';
-const APP_VERSION='4.27';
+const APP_VERSION='4.28';
 // [road, FDOT id, description, direction, lat, lon, image channel] — backup copy of FDOT's FL511 camera layer.
 const BAKED=__CAMERAS__;
 const BAKED_DATE='Nov 24, 2026';
@@ -970,11 +969,6 @@ $('autoInc').onchange=e=>store.set('auto-inc',e.target.checked?'1':'0');
 $('keySave').onclick=async()=>{const k=$('keyInput').value.trim();if(!/^[A-Za-z0-9_-]{16,64}$/.test(k)){$('keyStatus').textContent='That does not look like a TomTom key.';return;}
  store.set('tt-key',k);$('keyStatus').textContent='Testing…';await fetchIncidents();
  $('keyStatus').textContent=state.incError?state.incError:`Key works. ${state.incidents?state.incidents.list.length:0} incidents found near this route.`;};
-$('keyShow').onclick=()=>{const i=$('keyInput'),show=i.type==='password';i.type=show?'text':'password';$('keyShow').textContent=show?'Hide key':'Show key';};
-$('keyCopy').onclick=async()=>{const v=$('keyInput').value.trim();if(!v){$('keyStatus').textContent='No key to copy.';return;}
- try{await navigator.clipboard.writeText(v);$('keyStatus').textContent='Key copied. Paste it into the app on your other phone.';}
- catch(e){const i=$('keyInput');i.type='text';$('keyShow').textContent='Hide key';i.select();$('keyStatus').textContent='Couldn’t copy automatically. The key is shown and selected; long-press to copy.';}};
-$('setDlg').addEventListener('close',()=>{$('keyInput').type='password';$('keyShow').textContent='Show key';}); // hidden again next time
 $('keyClear').onclick=()=>{store.del('tt-key');state.incidents=null;$('keyInput').value='';$('keyStatus').textContent='Key removed.';render();};
 $('clearCache').onclick=()=>{store.del('cams-v4');state.cams=[];loadCams(true);$('versionLine').textContent='Reloading camera list…';};
 $('myWay').checked=store.get('myway','0')==='1';

@@ -24,6 +24,9 @@ header{background:rgba(11,16,32,.96);border-bottom:1px solid var(--border);backd
 .top{display:flex;align-items:center;gap:8px;padding:10px 0 8px}
 .brand{font-weight:800;letter-spacing:.03em;margin-right:auto;display:flex;align-items:center;gap:8px}
 .brand b{background:#29435f;color:#a7efff;border:1px solid #4c7287;border-radius:8px;padding:3px 7px;font-size:13px}
+.striphead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}.striphead h2{margin:0}
+#stripRefresh{min-height:52px;min-width:120px;padding:8px 16px;font-size:17px;font-weight:800;border-radius:14px;background:#1f3a5c;border:1px solid #3f6a9e;color:#e6f0ff}
+#stripRefresh:active{transform:scale(.96)}#stripRefresh:disabled{opacity:.7}
 .iconbtn{background:var(--panel2);border:1px solid var(--border);border-radius:10px;min-height:40px;padding:6px 12px;font-weight:700}
 .seg{display:flex;gap:4px;background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:4px}
 .seg button{flex:1;border:0;background:transparent;color:var(--muted);border-radius:8px;padding:9px 10px;font-weight:750;min-height:40px}
@@ -131,7 +134,7 @@ footer{color:var(--muted);font-size:12px;padding:16px 0 40px;border-top:1px soli
 /* ---- morning view (?view=morning) ---- */
 .kiosk body{font-size:20px}
 .kiosk .shell{width:min(1600px,calc(100% - 40px))}
-.kiosk #refreshBtn,.kiosk #settingsBtn,.kiosk #tripSeg,.kiosk #dirSeg,.kiosk #onSeg,.kiosk #meCard,.kiosk #incCard,.kiosk #camsCard,.kiosk footer,.kiosk #tripNotes,.kiosk .actions button.quiet,.kiosk .summary .small{display:none!important}
+.kiosk #refreshBtn,.kiosk #stripRefresh,.kiosk #settingsBtn,.kiosk #tripSeg,.kiosk #dirSeg,.kiosk #onSeg,.kiosk #meCard,.kiosk #incCard,.kiosk #camsCard,.kiosk footer,.kiosk #tripNotes,.kiosk .actions button.quiet,.kiosk .summary .small{display:none!important}
 .kiosk .kclock{display:block;font-size:34px;font-weight:800;color:#a7efff;font-variant-numeric:tabular-nums}
 .kiosk .brand{font-size:26px}.kiosk #routeLine{font-size:22px;color:#fff;font-weight:700}.kiosk #updatedLine{font-size:16px}
 .kiosk main{display:grid;grid-template-columns:3fr 2fr;gap:20px;align-items:start}
@@ -169,7 +172,7 @@ footer{color:var(--muted);font-size:12px;padding:16px 0 40px;border-top:1px soli
  <section class="card" id="meCard"></section>
 
  <section class="card" id="stripCard">
-  <h2>Section by section</h2>
+  <div class="striphead"><h2>Section by section</h2><button type="button" id="stripRefresh" aria-label="Refresh delays and cameras">↻ Refresh</button></div>
   <div class="strip" id="strip"></div>
   <div class="legend"><span><i style="background:#2f8f68"></i>Clear</span><span><i style="background:#c79a2a"></i>Slow / incident</span><span><i style="background:#d4473f"></i>Major / closed</span><span><i style="background:#33415a"></i>No delay data</span><span>Numbers = minutes of delay · ✕ = closed</span></div>
   <div id="tripNotes"></div>
@@ -236,7 +239,7 @@ footer{color:var(--muted);font-size:12px;padding:16px 0 40px;border-top:1px soli
 
 <script>
 'use strict';
-const APP_VERSION='4.35';
+const APP_VERSION='4.36';
 // [road, FDOT id, description, direction, lat, lon, image channel] — backup copy of FDOT's FL511 camera layer.
 const BAKED=__CAMERAS__;
 const BAKED_DATE='Nov 24, 2026';
@@ -266,7 +269,7 @@ const TRIPS={
   ],
   notes:['Turnpike has no exits for about 17 miles between Martin Hwy (Exit 133) and Jupiter (Exit 116). Southbound, Martin Hwy is your last chance to switch to I-95.',
          'From Gateway, the Turnpike is via Boynton Beach Blvd: I-95 south one exit (Exit 57), then about 6 miles west to Turnpike Exit 86. Northbound entrance is a left turn. Timed at 21 min in Friday rush hour.',
-         '⇄ on the bar = minutes to switch highways at that crossover. Green = timed on a real drive; grey ~ = estimate.']},
+         'Minutes under each crossover = time to switch highways there. Green = timed on a real drive; grey ~ = estimate.']},
  jax:{id:'jax',title:'Jacksonville',route:'PSL → I-95 → JTB (Exit 344) → Jax Beaches',go:'↑ To Jax Beaches',back:'↓ Back home',goIncreasing:true,parallel:false,
   legs:[{road:'I95',min:27.22,max:30.2515},{road:'JTB',min:-81.592,max:-81.42}],
   pos:(road,lat,lon)=>road==='JTB'?30.2515+Math.max(0,lon-JTB_LON0):lat,
@@ -1072,6 +1075,9 @@ $('myWay').checked=store.get('myway','0')==='1';
 $('myWay').onchange=e=>{store.set('myway',e.target.checked?'1':'0');render();};
 $('showOffline').onchange=()=>render();
 $('refreshBtn').onclick=()=>{refreshImages();fetchIncidents();};
+$('stripRefresh').onclick=async()=>{const b=$('stripRefresh');if(b.disabled)return;b.disabled=true;b.textContent='Refreshing…';
+ try{refreshImages();await fetchIncidents();}finally{b.textContent='✓ '+new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+  setTimeout(()=>{b.textContent='↻ Refresh';b.disabled=false;},2500);}};
 
 /* ---------- morning view: clock, and a full reload every 6 h to pick up app updates ---------- */
 if(KIOSK){const tick=()=>{$('kclock').textContent=new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});};tick();setInterval(tick,15e3);

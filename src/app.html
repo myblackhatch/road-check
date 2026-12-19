@@ -24,6 +24,7 @@ header{background:rgba(11,16,32,.96);border-bottom:1px solid var(--border);backd
 .top{display:flex;align-items:center;gap:8px;padding:10px 0 8px}
 .brand{font-weight:800;letter-spacing:.03em;margin-right:auto;display:flex;align-items:center;gap:8px}
 .brand b{background:#29435f;color:#a7efff;border:1px solid #4c7287;border-radius:8px;padding:3px 7px;font-size:13px}
+.etarow.fastest b{color:#7fe0ae}
 .workbanner{background:#3a2f0b;border:1px solid #8a6d1c;border-radius:12px;padding:10px 12px;margin:0 0 12px;color:#ffe9a8;font-size:14px}
 .workbanner b{display:block;font-size:15px;margin-bottom:4px;color:#ffd479}.workbanner p{margin:4px 0 0;line-height:1.35}.workbanner .when{color:#c9b68a;font-size:12px}
 .kiosk .workbanner{font-size:20px}.kiosk .workbanner b{font-size:22px}
@@ -245,7 +246,7 @@ footer{color:var(--muted);font-size:12px;padding:16px 0 40px;border-top:1px soli
 
 <script>
 'use strict';
-const APP_VERSION='4.44';
+const APP_VERSION='4.45';
 // [road, FDOT id, description, direction, lat, lon, image channel] — backup copy of FDOT's FL511 camera layer.
 const BAKED=__CAMERAS__;
 const BAKED_DATE='Nov 24, 2026';
@@ -775,6 +776,24 @@ function eta(t,dir,useRoads,me,incs){
  let side=0;if(t.parallel&&useRoads.length===1){const L=t.stops.length-1;
   for(const e of [0,L]){const isStart=inc?e===0:e===L;if(isStart&&meOn)continue;side+=endMin(t,e,useRoads[0]);}}
  return {miles,driveMin,delayMin,closures,grew,side,total:driveMin+delayMin+side,fromStart:!meOn};}
+ // Split route for the commute: Turnpike between home and Jupiter, I-95 between Jupiter and Gateway
+// (the usual way to use the Turnpike: the shortest crossover, and no Boynton detour at the work end).
+function etaSplit(t,dir,me,incs,J){
+ const inc=increasing(t,dir),meOn=!!(me&&!me.off),L=t.stops.length-1;
+ const stopMi=r=>{const cs=camsFor(t,r);if(!cs.length)return null;const c=cs.reduce((a,b)=>Math.abs(b.lat-J.pos)<Math.abs(a.lat-J.pos)?b:a);const a=alongMi(t,r,c.lon,c.lat);return a?a.mi:null;};
+ const jT=stopMi('TPK'),jI=stopMi('I95');if(jT==null||jI==null)return null;
+ const rem=(r,a,b)=>{if(!meOn)return b-a;const m=(me.by[r]||{}).mi;if(m==null)return b-a;const lo=inc?Math.max(a,m):a,hi=inc?b:Math.min(b,m);return Math.max(0,hi-lo);};
+ const segT=rem('TPK',jT,legMiles(t,'TPK')),segI=rem('I95',0,jI);
+ const miles=segT+segI,driveMin=segT/SPEED.TPK*60+segI/SPEED.I95*60;
+ let delayMin=0,closures=0,grew=false;
+ for(const i of incs){if(i.unconfirmed)continue;if(i.road==='TPK'?i.pos<J.pos:i.road==='I95'?i.pos>J.pos:true)continue;
+  if(i.dir&&i.dir!==travelDir(t,dir,i.road))continue;if(i.rel&&i.rel.far<-0.3)continue;
+  const d=i.proj!=null?i.proj:i.delayMin;if(d>i.delayMin)grew=true;delayMin+=d;if(i.closed)closures++;}
+ const mI=meOn?(me.by.I95||{}).mi:null,crossAhead=!meOn||mI==null||(inc?mI<jI:mI>jI);
+ // stops run south→north: index 0 = Gateway (work, I-95 side), L = home (Turnpike side)
+ const homeIsStart=!inc;
+ const side=(crossAhead?(J.sw||8):0)+(homeIsStart&&meOn?0:endMin(t,L,'TPK'))+(!homeIsStart&&meOn?0:endMin(t,0,'I95'));
+ return {miles,driveMin,delayMin,closures,grew,side,total:driveMin+delayMin+side,fromStart:!meOn,J};}
 const hm=m=>{m=Math.round(m);return m<60?`${m} min`:`${Math.floor(m/60)} h ${String(m%60).padStart(2,'0')} min`;};
 const clock=m=>new Date(Date.now()+m*60000).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
 function etaBlock(t,dir,me,incs,have){
@@ -783,8 +802,14 @@ function etaBlock(t,dir,me,incs,have){
  const note=(e)=>`${Math.round(e.miles)} mi at highway speed (${hm(e.driveMin)})`+(have?` + ${e.delayMin} min of ${e.grew?'delays ahead (with expected growth)':'reported delays ahead'}`:' (no delay data yet)')+(e.closures?` + ${e.closures} closure${e.closures>1?'s':''} with unknown delay`:'')+(e.side?` + ≈ ${e.side} min of local roads at the ends`:'');
  if(t.parallel){
   box.append(el('div',{class:'etahead',text:`🕒 Time to ${dest}${me&&!me.off?' from where you are':''}`}));
-  for(const r of viewRoads(t)){const e=eta(t,dir,[r],me,incs);
-   box.append(el('div',{class:'etarow'},el('b',{text:`${ROADS[r].label}: ≈ ${hm(e.total)}`}),el('span',{text:` · arrive ≈ ${clock(e.total)}`}),el('div',{class:'small',text:note(e)})));}
+  const J=t.stops.find(s=>s.short==='Jupiter');
+  const rows=viewRoads(t).map(r=>({label:`${ROADS[r].label} all the way`,e:eta(t,dir,[r],me,incs)}));
+  const sp=J?etaSplit(t,dir,me,incs,J):null;
+  if(sp)rows.push({label:increasing(t,dir)?'I-95 to Jupiter, then Turnpike':'Turnpike to Jupiter, then I-95',e:sp,split:true});
+  const best=Math.min(...rows.map(x=>x.e.total));
+  for(const x of rows){const e=x.e,fast=rows.length>1&&e.total===best;
+   box.append(el('div',{class:'etarow'+(fast?' fastest':'')},el('b',{text:`${fast?'★ ':''}${x.label}: ≈ ${hm(e.total)}`}),el('span',{text:` · arrive ≈ ${clock(e.total)}`}),
+    el('div',{class:'small',text:note(e).replace('of local roads at the ends',x.split?'for the Jupiter crossover and local roads':'of local roads at the ends')})));}
  }else{const e=eta(t,dir,t.legs.map(l=>l.road),me,incs);
   box.append(el('div',{class:'etahead',text:`🕒 About ${hm(e.total)} to ${dest} · arrive ≈ ${clock(e.total)}`}),
    el('div',{class:'small',text:note(e)+(e.fromStart?'. Counted from the start of the route; set your spot for time left.':'.')}));}

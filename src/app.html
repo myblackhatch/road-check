@@ -24,6 +24,9 @@ header{background:rgba(11,16,32,.96);border-bottom:1px solid var(--border);backd
 .top{display:flex;align-items:center;gap:8px;padding:10px 0 8px}
 .brand{font-weight:800;letter-spacing:.03em;margin-right:auto;display:flex;align-items:center;gap:8px}
 .brand b{background:#29435f;color:#a7efff;border:1px solid #4c7287;border-radius:8px;padding:3px 7px;font-size:13px}
+.workbanner{background:#3a2f0b;border:1px solid #8a6d1c;border-radius:12px;padding:10px 12px;margin:0 0 12px;color:#ffe9a8;font-size:14px}
+.workbanner b{display:block;font-size:15px;margin-bottom:4px;color:#ffd479}.workbanner p{margin:4px 0 0;line-height:1.35}.workbanner .when{color:#c9b68a;font-size:12px}
+.kiosk .workbanner{font-size:20px}.kiosk .workbanner b{font-size:22px}
 .striphead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}.striphead h2{margin:0}
 #stripRefresh{min-height:52px;min-width:120px;padding:8px 16px;font-size:17px;font-weight:800;border-radius:14px;background:#1f3a5c;border:1px solid #3f6a9e;color:#e6f0ff}
 #stripRefresh:active{transform:scale(.96)}#stripRefresh:disabled{opacity:.7}
@@ -175,6 +178,7 @@ footer{color:var(--muted);font-size:12px;padding:16px 0 40px;border-top:1px soli
 
  <section class="card" id="stripCard">
   <div class="striphead"><h2>Section by section</h2><button type="button" id="stripRefresh" aria-label="Refresh delays and cameras">↻ Refresh</button></div>
+  <div id="workBanner" class="workbanner hidden"></div>
   <div class="strip" id="strip"></div>
   <div class="legend"><span><i style="background:#2f8f68"></i>Clear</span><span><i style="background:#c79a2a"></i>Slow / incident</span><span><i style="background:#d4473f"></i>Major / closed</span><span><i style="background:#33415a"></i>No delay data</span><span>Numbers = minutes of delay · ✕ = closed</span></div>
   <div id="tripNotes"></div>
@@ -241,7 +245,7 @@ footer{color:var(--muted);font-size:12px;padding:16px 0 40px;border-top:1px soli
 
 <script>
 'use strict';
-const APP_VERSION='4.43';
+const APP_VERSION='4.44';
 // [road, FDOT id, description, direction, lat, lon, image channel] — backup copy of FDOT's FL511 camera layer.
 const BAKED=__CAMERAS__;
 const BAKED_DATE='Nov 24, 2026';
@@ -850,6 +854,18 @@ function render(){
   if(t.parallel&&!nuke)$('summary').append(el('div',{class:'actions'},el('button',{type:'button',class:'quiet',text:'Backup routes if both highways close',onclick:openPlanC})));
   renderPlanC();}
  // strip
+ // Roadwork banner: once you pick your road, FDOT (FL511) work zones that block lanes ahead of you on it, with their times
+ {const wb=$('workBanner'),R=onRoadOf(t);
+  const work=R?vAhead.filter(i=>i.flWork&&i.road===R):[];
+  if(!work.length)wb.classList.add('hidden');
+  else{const clk=ms=>new Date(ms).toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+   wb.replaceChildren(el('b',{text:`🚧 Roadwork on ${ROADS[R].label} ${DIRWORD[travelDir(t,dir,R)]||''} ahead (${work.length})`}),
+    ...work.map(i=>{const nc=nearestCam(t,i.road,i.head,travelDir(t,dir,R)),mm=nc?mmOf(nc.c):null;
+     const ln=(i.p.fl&&i.p.fl.lanes)||'';let d=(i.desc[0]||'Road work').replace(/\s*Last updated at[^.]*\.?/i,'');
+     if(ln)d=d.split(ln+'.').join('').split(ln).join('');d=d.replace(/\s+/g,' ').replace(/[\s.,;]+$/,'').trim();
+     return el('p',{},`${i.closed?'ROAD CLOSED':(i.p.fl&&i.p.fl.lanes)||'Lanes blocked'}${mm!=null?' · near MM '+Math.round(mm):''}${i.rel&&i.rel.near>0.3?` · ${Math.round(i.rel.near)} mi ahead`:''} — ${d}`,
+      el('span',{class:'when',text:` (listed since ${i.ageMin!=null?clk(Date.now()-i.ageMin*60000):'?'}${isFinite(i.lastRep)?`, FDOT updated ${ago(Math.round((Date.now()-i.lastRep)/60000))}`:''})`}));}));
+   wb.classList.remove('hidden');}}
  const strip=$('strip');strip.replaceChildren();
  // block widths: the stretch past the last crossover at an end that is only on one road (Boynton Beach Blvd → Gateway end)
  // is never driven on the highway, so it's a thin sliver instead of a full block

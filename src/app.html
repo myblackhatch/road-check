@@ -241,7 +241,7 @@ footer{color:var(--muted);font-size:12px;padding:16px 0 40px;border-top:1px soli
 
 <script>
 'use strict';
-const APP_VERSION='4.42';
+const APP_VERSION='4.43';
 // [road, FDOT id, description, direction, lat, lon, image channel] — backup copy of FDOT's FL511 camera layer.
 const BAKED=__CAMERAS__;
 const BAKED_DATE='Nov 24, 2026';
@@ -520,9 +520,13 @@ function analyze(raw,t){
  const flHard=p.src==='fl511'&&!shoulderOnly&&(closed||laneClosed||cat===1); // FL511 has no delay minutes, so don't call these minor
  const minor=!flHard&&!closed&&!growing&&delayMin<3&&(cat===14||shoulderOnly||cat===9||(ageMin!==null&&ageMin>60)||ramp);
  if(minor)sev=0;
+ // FDOT roadwork that blocks lanes on the highway: always shown as a main card (yellow; red if the road is closed),
+ // never filed under planned/minor, since FL511 lists it only while the work zone is set up or scheduled.
+ const flWork=p.src==='fl511'&&cat===9&&!shoulderOnly&&(laneClosed||closed);
+ if(flWork){unconfirmed=false;sev=closed?2:Math.max(sev,1);}
  if(p.src==='fl511'&&!unconfirmed&&!minor){if(closed||p.fl.many)sev=2;else if(laneClosed||cat===1)sev=Math.max(sev,1);}
  const score=minor?0:unconfirmed?0:growing?delayMin+10:ramp?Math.min(delayMin,5):delayMin+(closed?60:0)+(fresh?15:0)+(cat===1?5:0);
- return {raw,p,road,dir,pos,head,tail,cat,mag,delayMin,lenMi:(p.length||0)/1609.34,ageMin,lastRep,desc,closed,laneClosed,sev,fresh:fresh||(p.src==='fl511'&&!!p.fl&&p.fl.many&&ageMin!==null&&ageMin<=45),score:score+(p.src==='fl511'&&p.fl&&p.fl.many?30:0),src:p.src||'tomtom',unconfirmed,prob,why:why2,ramp,minor,tr,growing,easing,sec:sectionIndex(t,pos)};
+ return {raw,p,flWork,road,dir,pos,head,tail,cat,mag,delayMin,lenMi:(p.length||0)/1609.34,ageMin,lastRep,desc,closed,laneClosed,sev,fresh:fresh||(p.src==='fl511'&&!!p.fl&&p.fl.many&&ageMin!==null&&ageMin<=45),score:score+(p.src==='fl511'&&p.fl&&p.fl.many?30:0),src:p.src||'tomtom',unconfirmed,prob,why:why2,ramp,minor,tr,growing,easing,sec:sectionIndex(t,pos)};
 }
 // FDOT's direction field is unreliable in some districts (nearly all 'N'), so a camera pointed your way
 // only wins if it is about as close as the nearest camera overall.
@@ -945,6 +949,7 @@ function incCard(t,dir,i,otherSide){
   else if(n<=0.3)card.append(el('div',{class:'rel in',text:'📍 You are at or in this one now'}));
   else card.append(el('div',{class:'rel',text:`📍 ${n<10?n.toFixed(1):Math.round(n)} mi ahead of you · about ${Math.max(1,Math.round(n))} min at highway speed`}));}
  const b=el('div',{class:'badges'});
+ if(i.flWork)b.append(el('span',{class:'badge yel',text:'ROADWORK'}));
  if(i.src==='fl511')b.append(el('span',{class:'badge fl',text:'FL511 · FDOT'+(i.p.fl&&i.p.fl.lanes?': '+i.p.fl.lanes:'')}));
  if(i.fresh)b.append(el('span',{class:'badge fresh',text:'NEW & SERIOUS: can get worse fast'}));
  if(i.growing)b.append(el('span',{class:'badge fresh',text:`↑ GROWING: ${i.tr.from} → ${i.delayMin} min in ${i.tr.mins} min`}));

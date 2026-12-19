@@ -241,7 +241,7 @@ footer{color:var(--muted);font-size:12px;padding:16px 0 40px;border-top:1px soli
 
 <script>
 'use strict';
-const APP_VERSION='4.41';
+const APP_VERSION='4.42';
 // [road, FDOT id, description, direction, lat, lon, image channel] — backup copy of FDOT's FL511 camera layer.
 const BAKED=__CAMERAS__;
 const BAKED_DATE='Nov 24, 2026';
@@ -961,12 +961,19 @@ function incCard(t,dir,i,otherSide){
  if(i.desc.length)facts.push(i.desc.join('; '));
  if(i.delayMin>0)facts.push(`≈ ${i.delayMin} min delay`);
  if(i.lenMi>=0.2)facts.push(`backup ≈ ${i.lenMi.toFixed(1)} mi`);
- if(i.ageMin!=null)facts.push(`started ${ago(i.ageMin)}`);
- if(isFinite(i.lastRep))facts.push(`last report ${ago(Math.round((Date.now()-i.lastRep)/60000))}`);
+ const clk=ms=>new Date(ms).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})+(Date.now()-ms>20*3600e3?' '+new Date(ms).toLocaleDateString([],{month:'short',day:'numeric'}):'');
+ if(i.src==='fl511'){ // FDOT reports: when it was reported, and when the traffic center last touched it (fresh = someone's watching it)
+  if(i.ageMin!=null)facts.push(`reported ${clk(Date.now()-i.ageMin*60000)} (${ago(i.ageMin)})`);
+  if(isFinite(i.lastRep))facts.push(`FDOT updated ${ago(Math.round((Date.now()-i.lastRep)/60000))}`);}
+ else{if(i.ageMin!=null)facts.push(`started ${ago(i.ageMin)}`);
+  if(isFinite(i.lastRep))facts.push(`last report ${ago(Math.round((Date.now()-i.lastRep)/60000))}`);}
  card.append(el('div',{class:'facts',text:facts.join(' · ')}));
+ // an older FDOT report with no TomTom slowdown at the same spot: say so, so you can judge it
+ if(i.src==='fl511'&&!otherSide&&(i.ageMin||0)>=60&&!i.delayMin&&!(i.alsoHere||[]).some(x=>x.src!=='fl511'&&x.delayMin>0))
+  card.append(el('div',{class:'facts',style:'margin-top:4px;color:#ffd479',text:'TomTom shows no slowdown here right now.'}));
  if(i.proj!=null&&!otherSide)card.append(el('div',{class:'proj'+(i.proj>i.delayMin?' up':''),text:`⏱ By the time you get there (≈ ${i.reachMin} min away): ≈ ${i.proj} min delay`+(i.proj>i.delayMin?', and growing':', easing')}));
  if(i.alsoHere&&i.alsoHere.length&&!otherSide){
-  card.append(el('div',{class:'facts',style:'margin-top:6px',text:`Also reported here (${i.alsoHere.length}): `+i.alsoHere.map(x=>[(x.src==='fl511'?'FL511: ':'')+(x.closed?'Road closed':CAT[x.cat]||'Incident')+(x.src==='fl511'&&x.p.fl.lanes?` (${x.p.fl.lanes})`:''),x.delayMin?`≈ ${x.delayMin} min`:'',x.ageMin!=null?`started ${ago(x.ageMin)}`:''].filter(Boolean).join(', ')).join(' · ')}));}
+  card.append(el('div',{class:'facts',style:'margin-top:6px',text:`Also reported here (${i.alsoHere.length}): `+i.alsoHere.map(x=>[(x.src==='fl511'?'FL511: ':'')+(x.closed?'Road closed':CAT[x.cat]||'Incident')+(x.src==='fl511'&&x.p.fl.lanes?` (${x.p.fl.lanes})`:''),x.delayMin?`≈ ${x.delayMin} min`:'',x.ageMin!=null?`${x.src==='fl511'?'reported':'started'} ${ago(x.ageMin)}`:'',x.src==='fl511'&&isFinite(x.lastRep)?`FDOT updated ${ago(Math.round((Date.now()-x.lastRep)/60000))}`:''].filter(Boolean).join(', ')).join(' · ')}));}
  const row=el('div',{class:'camrow'});
  if(near){row.append(thumb(near.c,(near.match||!near.c.dir?'At the problem · ':'At the problem (listed as pointing '+DIRWORD[near.c.dir]+') · ')+near.c.desc));}
  if(i.lenMi>=1){const back=nearestCam(t,i.road,i.tail,otherSide?i.dir:want);if(back&&(!near||back.c.key!==near.c.key))row.append(thumb(back.c,'Back of the backup · '+back.c.desc));}

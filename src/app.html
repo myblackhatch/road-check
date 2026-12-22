@@ -25,7 +25,8 @@ header{background:rgba(11,16,32,.96);border-bottom:1px solid var(--border);backd
 .brand{font-weight:800;letter-spacing:.03em;margin-right:auto;display:flex;align-items:center;gap:8px}
 .brand b{background:#29435f;color:#a7efff;border:1px solid #4c7287;border-radius:8px;padding:3px 7px;font-size:13px}
 .etarow.fastest b{color:#7fe0ae}
-.workbanner{background:#3a2f0b;border:1px solid #8a6d1c;border-radius:12px;padding:10px 12px;margin:0 0 12px;color:#ffe9a8;font-size:14px}
+.workbanner{background:#3a2f0b;border:1px solid #8a6d1c;border-radius:12px;padding:6px 12px;margin:0 0 10px;color:#ffe9a8;font-size:14px}
+.workbanner summary{cursor:pointer;font-weight:800;color:#ffd479;font-size:14px;list-style:none;padding:4px 0}.workbanner summary::-webkit-details-marker{display:none}.workbanner summary::after{content:' ▾';color:#c9b68a}.workbanner[open] summary::after{content:' ▴'}
 .workbanner b{display:block;font-size:15px;margin-bottom:4px;color:#ffd479}.workbanner p{margin:4px 0 0;line-height:1.35}.workbanner .when{color:#c9b68a;font-size:12px}
 .kiosk .workbanner{font-size:20px}.kiosk .workbanner b{font-size:22px}
 .striphead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}.striphead h2{margin:0}
@@ -179,7 +180,7 @@ footer{color:var(--muted);font-size:12px;padding:16px 0 40px;border-top:1px soli
 
  <section class="card" id="stripCard">
   <div class="striphead"><h2>Section by section</h2><button type="button" id="stripRefresh" aria-label="Refresh delays and cameras">↻ Refresh</button></div>
-  <div id="workBanner" class="workbanner hidden"></div>
+  <details id="workBanner" class="workbanner hidden"></details>
   <div class="strip" id="strip"></div>
   <div class="legend"><span><i style="background:#2f8f68"></i>Clear</span><span><i style="background:#c79a2a"></i>Slow / incident</span><span><i style="background:#d4473f"></i>Major / closed</span><span><i style="background:#33415a"></i>No delay data</span><span>Numbers = minutes of delay · ✕ = closed</span></div>
   <div id="tripNotes"></div>
@@ -246,7 +247,7 @@ footer{color:var(--muted);font-size:12px;padding:16px 0 40px;border-top:1px soli
 
 <script>
 'use strict';
-const APP_VERSION='4.45';
+const APP_VERSION='4.47';
 // [road, FDOT id, description, direction, lat, lon, image channel] — backup copy of FDOT's FL511 camera layer.
 const BAKED=__CAMERAS__;
 const BAKED_DATE='Nov 24, 2026';
@@ -527,11 +528,14 @@ function analyze(raw,t){
  if(minor)sev=0;
  // FDOT roadwork that blocks lanes on the highway: always shown as a main card (yellow; red if the road is closed),
  // never filed under planned/minor, since FL511 lists it only while the work zone is set up or scheduled.
- const flWork=p.src==='fl511'&&cat===9&&!shoulderOnly&&(laneClosed||closed);
+ const flRoadwork=p.src==='fl511'&&cat===9&&!shoulderOnly; // any FDOT work zone on the highway (for the roadwork banner)
+ const flSched=flRoadwork&&ageMin!=null&&ageMin<0;            // listed with a start time still to come
+ const flWork=flRoadwork&&!flSched&&(laneClosed||closed);
  if(flWork){unconfirmed=false;sev=closed?2:Math.max(sev,1);}
+ if(flSched){unconfirmed=true;sev=0;}
  if(p.src==='fl511'&&!unconfirmed&&!minor){if(closed||p.fl.many)sev=2;else if(laneClosed||cat===1)sev=Math.max(sev,1);}
  const score=minor?0:unconfirmed?0:growing?delayMin+10:ramp?Math.min(delayMin,5):delayMin+(closed?60:0)+(fresh?15:0)+(cat===1?5:0);
- return {raw,p,flWork,road,dir,pos,head,tail,cat,mag,delayMin,lenMi:(p.length||0)/1609.34,ageMin,lastRep,desc,closed,laneClosed,sev,fresh:fresh||(p.src==='fl511'&&!!p.fl&&p.fl.many&&ageMin!==null&&ageMin<=45),score:score+(p.src==='fl511'&&p.fl&&p.fl.many?30:0),src:p.src||'tomtom',unconfirmed,prob,why:why2,ramp,minor,tr,growing,easing,sec:sectionIndex(t,pos)};
+ return {raw,p,flWork,flRoadwork,flSched,road,dir,pos,head,tail,cat,mag,delayMin,lenMi:(p.length||0)/1609.34,ageMin,lastRep,desc,closed,laneClosed,sev,fresh:fresh||(p.src==='fl511'&&!!p.fl&&p.fl.many&&ageMin!==null&&ageMin<=45),score:score+(p.src==='fl511'&&p.fl&&p.fl.many?30:0),src:p.src||'tomtom',unconfirmed,prob,why:why2,ramp,minor,tr,growing,easing,sec:sectionIndex(t,pos)};
 }
 // FDOT's direction field is unreliable in some districts (nearly all 'N'), so a camera pointed your way
 // only wins if it is about as close as the nearest camera overall.
@@ -879,17 +883,28 @@ function render(){
   if(t.parallel&&!nuke)$('summary').append(el('div',{class:'actions'},el('button',{type:'button',class:'quiet',text:'Backup routes if both highways close',onclick:openPlanC})));
   renderPlanC();}
  // strip
- // Roadwork banner: once you pick your road, FDOT (FL511) work zones that block lanes ahead of you on it, with their times
- {const wb=$('workBanner'),R=onRoadOf(t);
-  const work=R?vAhead.filter(i=>i.flWork&&i.road===R):[];
+ // Roadwork banner. With 'I'm on' picked: work zones ahead on that road, your direction.
+ // With nothing picked (e.g. checking in the morning): both roads, both directions, so tonight's scheduled closures show too.
+ if(t.parallel){const wb=$('workBanner'),R=onRoadOf(t);
+  const work=R?incs.filter(i=>i.flRoadwork&&i.road===R&&mine(i)&&!behindMe(i)):incs.filter(i=>i.flRoadwork);
   if(!work.length)wb.classList.add('hidden');
-  else{const clk=ms=>new Date(ms).toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
-   wb.replaceChildren(el('b',{text:`🚧 Roadwork on ${ROADS[R].label} ${DIRWORD[travelDir(t,dir,R)]||''} ahead (${work.length})`}),
-    ...work.map(i=>{const nc=nearestCam(t,i.road,i.head,travelDir(t,dir,R)),mm=nc?mmOf(nc.c):null;
+  else{const tm=ms=>{const d=new Date(ms),now=new Date(),tmr=new Date(now.getTime()+864e5);
+     const hh=d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+     return d.toDateString()===now.toDateString()?`today ${hh}`:d.toDateString()===tmr.toDateString()?`tomorrow ${hh}`:d.toLocaleDateString([],{month:'short',day:'numeric'})+' '+hh;};
+   // hours FDOT writes in the text, e.g. "from 9:00 PM to 5:00 AM" / "9 PM - 5 AM"
+   const T='(\\d{1,2}(?::\\d{2})?\\s*[ap]\\.?\\s?m\\.?)',win=d=>{const m=new RegExp(T+'\\s*(?:to|until|thru|through|-|–)\\s*'+T,'i').exec(d);const f=x=>x.replace(/\s+/g,' ').replace(/\.$/,'').toUpperCase();return m?`${f(m[1])}–${f(m[2])}`:'';};
+   const ordered=[...work].sort((a,b)=>(a.road>b.road?1:a.road<b.road?-1:0)||b.pos-a.pos);
+   const way=i=>{if(!i.dir)return '';const g=travelDir(t,'go',i.road),h=travelDir(t,'back',i.road);return i.dir===g?' (way to work)':i.dir===h?' (way home)':'';};
+   const tonight=work.some(i=>i.flSched);
+   wb.open=!!state.wbOpen;wb.ontoggle=()=>{state.wbOpen=wb.open;};
+   wb.replaceChildren(el('summary',{text:`⚠️ ${R?`Roadwork ahead on ${ROADS[R].label}`:tonight?'Roadwork scheduled on your roads':'Roadwork on your roads'} (${work.length})`}),
+    ...ordered.map(i=>{const nc=nearestCam(t,i.road,i.head,i.dir||''),mm=nc?mmOf(nc.c):null;
      const ln=(i.p.fl&&i.p.fl.lanes)||'';let d=(i.desc[0]||'Road work').replace(/\s*Last updated at[^.]*\.?/i,'');
-     if(ln)d=d.split(ln+'.').join('').split(ln).join('');d=d.replace(/\s+/g,' ').replace(/[\s.,;]+$/,'').trim();
-     return el('p',{},`${i.closed?'ROAD CLOSED':(i.p.fl&&i.p.fl.lanes)||'Lanes blocked'}${mm!=null?' · near MM '+Math.round(mm):''}${i.rel&&i.rel.near>0.3?` · ${Math.round(i.rel.near)} mi ahead`:''} — ${d}`,
-      el('span',{class:'when',text:` (listed since ${i.ageMin!=null?clk(Date.now()-i.ageMin*60000):'?'}${isFinite(i.lastRep)?`, FDOT updated ${ago(Math.round((Date.now()-i.lastRep)/60000))}`:''})`}));}));
+     const w=win(d);if(ln)d=d.split(ln+'.').join('').split(ln).join('');d=d.replace(/\s+/g,' ').replace(/[\s.,;]+$/,'').trim();
+     const when=i.flSched?`⏰ scheduled ${tm(Date.now()-i.ageMin*60000)}${w?` (${w})`:''}`:w?`⏰ ${w}`:'';
+     const head=R?'':`${ROADS[i.road].label} ${DIRWORD[i.dir]||''}${way(i)} · `;
+     return el('p',{},el('strong',{text:`${head}${i.closed?'ROAD CLOSED':ln||'Lane work'}${mm!=null?' · near MM '+Math.round(mm):''}${R&&i.rel&&i.rel.near>0.3?` · ${Math.round(i.rel.near)} mi ahead`:''}${when?' · '+when:''}`}),
+      ` — ${d}`,el('span',{class:'when',text:' ('+[i.flSched?'':`listed since ${i.ageMin!=null?tm(Date.now()-i.ageMin*60000):'?'}`,isFinite(i.lastRep)?`FDOT updated ${ago(Math.round((Date.now()-i.lastRep)/60000))}`:''].filter(Boolean).join(', ')+')'}));}));
    wb.classList.remove('hidden');}}
  const strip=$('strip');strip.replaceChildren();
  // block widths: the stretch past the last crossover at an end that is only on one road (Boynton Beach Blvd → Gateway end)
@@ -1009,7 +1024,7 @@ function incCard(t,dir,i,otherSide){
  if(i.lenMi>=0.2)facts.push(`backup ≈ ${i.lenMi.toFixed(1)} mi`);
  const clk=ms=>new Date(ms).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})+(Date.now()-ms>20*3600e3?' '+new Date(ms).toLocaleDateString([],{month:'short',day:'numeric'}):'');
  if(i.src==='fl511'){ // FDOT reports: when it was reported, and when the traffic center last touched it (fresh = someone's watching it)
-  if(i.ageMin!=null)facts.push(`reported ${clk(Date.now()-i.ageMin*60000)} (${ago(i.ageMin)})`);
+  if(i.ageMin!=null)facts.push(i.ageMin<0?`scheduled to start ${clk(Date.now()-i.ageMin*60000)}`:`reported ${clk(Date.now()-i.ageMin*60000)} (${ago(i.ageMin)})`);
   if(isFinite(i.lastRep))facts.push(`FDOT updated ${ago(Math.round((Date.now()-i.lastRep)/60000))}`);}
  else{if(i.ageMin!=null)facts.push(`started ${ago(i.ageMin)}`);
   if(isFinite(i.lastRep))facts.push(`last report ${ago(Math.round((Date.now()-i.lastRep)/60000))}`);}

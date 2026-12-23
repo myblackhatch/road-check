@@ -25,6 +25,7 @@ header{background:rgba(11,16,32,.96);border-bottom:1px solid var(--border);backd
 .brand{font-weight:800;letter-spacing:.03em;margin-right:auto;display:flex;align-items:center;gap:8px}
 .brand b{background:#29435f;color:#a7efff;border:1px solid #4c7287;border-radius:8px;padding:3px 7px;font-size:13px}
 .etarow.fastest b{color:#7fe0ae}
+.badge.speed{background:#123a4a;color:#9fe3ff;border:1px solid #2c6f88}
 .workbanner{background:#3a2f0b;border:1px solid #8a6d1c;border-radius:12px;padding:6px 12px;margin:0 0 10px;color:#ffe9a8;font-size:14px}
 .workbanner summary{cursor:pointer;font-weight:800;color:#ffd479;font-size:14px;list-style:none;padding:4px 0}.workbanner summary::-webkit-details-marker{display:none}.workbanner summary::after{content:' ▾';color:#c9b68a}.workbanner[open] summary::after{content:' ▴'}
 .workbanner b{display:block;font-size:15px;margin-bottom:4px;color:#ffd479}.workbanner p{margin:4px 0 0;line-height:1.35}.workbanner .when{color:#c9b68a;font-size:12px}
@@ -94,7 +95,7 @@ main{padding-top:12px}
 .breaks span{position:absolute;top:0;transform:translateX(-50%);font-size:11px;font-weight:700;color:#c6d3e4;white-space:nowrap;line-height:1.2}
 .breaks.xt{height:34px}.breaks.xt.two{height:58px}.breaks.xt span.low{top:27px}
 .breaks small{display:block;font-size:10px;font-weight:600;color:#8fa3bd;text-align:center}.breaks small.timed{color:#7fe0ae}
-.breaks.two span{font-size:10px}.breaks span.low{top:15px}.breaks span.first{transform:none}.breaks span.last{transform:translateX(-78%)}
+.breaks.two span{font-size:10px}.breaks span.low{top:15px}.breaks span.first{transform:translateX(-22%)}.breaks span.last{transform:translateX(-78%)}
 .breaks .tickmark{position:absolute;bottom:0;width:1px;height:5px;background:#8fa3bd}.breaks.two .tickmark{height:5px}
 .follow{display:flex;gap:8px;align-items:center;font-size:14px;color:#c6d3e4;margin-top:10px}.follow input{width:20px;height:20px}
 .planc{border-left:5px solid var(--red)}.pc{border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin:10px 0;background:var(--panel2)}
@@ -247,7 +248,7 @@ footer{color:var(--muted);font-size:12px;padding:16px 0 40px;border-top:1px soli
 
 <script>
 'use strict';
-const APP_VERSION='4.47';
+const APP_VERSION='4.48';
 // [road, FDOT id, description, direction, lat, lon, image channel] — backup copy of FDOT's FL511 camera layer.
 const BAKED=__CAMERAS__;
 const BAKED_DATE='Nov 24, 2026';
@@ -441,12 +442,42 @@ async function fetchFL511(){const url=store.get('fl-relay','');if(!url){state.fl
  finally{clearTimeout(to);}
  render();}
 
+// Live speeds: TomTom Routing, told to follow each highway (supporting points along it, in driving order), returns every stretch
+// where traffic is moving slower than normal (sectionType=traffic), whether or not anyone reported an incident.
+// 1 request per road per direction. Turned into 'Slow traffic' items that go through the same matching as incidents.
+const FLOW_RN={I95:'I-95',TPK:'FL-91',JTB:'SR-202'};
+async function fetchFlow(t,key){
+ const jobs=[];
+ for(const leg of t.legs)for(const d of ['go','back']){
+  const L=milesLine(t,leg.road);if(L.pts.length<3)continue;
+  let pts=increasing(t,d)?L.pts.slice():L.pts.slice().reverse();
+  const step=Math.max(1,Math.ceil(pts.length/60));pts=pts.filter((_,i)=>i%step===0||i===pts.length-1);
+  jobs.push({road:leg.road,d,pts,mi:legMiles(t,leg.road)});}
+ const feats=[];let ok=0,err='';
+ await Promise.all(jobs.map(async j=>{try{
+  const a=j.pts[0],b=j.pts[j.pts.length-1];
+  const u=`https://api.tomtom.com/routing/1/calculateRoute/${a[1]},${a[0]}:${b[1]},${b[0]}/json?key=${encodeURIComponent(key)}&traffic=true&sectionType=traffic&routeType=fastest&travelMode=car`;
+  const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({supportingPoints:j.pts.map(p=>({latitude:p[1],longitude:p[0]}))})});
+  if(!r.ok){err='Speeds '+r.status;return;}
+  const rt=((await r.json()).routes||[])[0];if(!rt)return;
+  const lenMi=(rt.summary&&rt.summary.lengthInMeters||0)/1609.34;if(lenMi>j.mi*1.35+3)return; // went off the highway: don't trust it
+  const P=(rt.legs||[]).flatMap(l=>l.points||[]);ok++;
+  (rt.sections||[]).forEach((sc,k)=>{if(sc.sectionType!=='TRAFFIC'||sc.simpleCategory!=='JAM')return;const dl=sc.delayInSeconds||0;if(dl<60)return;
+   const c=P.slice(sc.startPointIndex,sc.endPointIndex+1).map(p=>[p.longitude,p.latitude]);if(c.length<2)return;
+   const mph=sc.effectiveSpeedInKmh!=null?Math.round(sc.effectiveSpeedInKmh*0.621371):null;
+   feats.push({type:'Feature',geometry:{type:'LineString',coordinates:c},properties:{id:`flow-${j.road}-${j.d}-${k}`,iconCategory:6,magnitudeOfDelay:sc.magnitudeOfDelay??(dl>=600?3:dl>=180?2:1),
+    events:[{description:`Slow traffic${mph!=null?`, moving about ${mph} mph`:''}`,code:0,iconCategory:6}],from:'',to:'',length:0,delay:dl,roadNumbers:[FLOW_RN[j.road]],
+    probabilityOfOccurrence:'certain',src:'flow',fdir:travelDir(t,j.d,j.road),mph}});});
+ }catch(e){err='Speeds unavailable';}}));
+ state.flow={trip:t.id,feats,at:ok?Date.now():(state.flow&&state.flow.at)||0,err:ok?'':err};
+}
 async function fetchIncidents(){
  fetchFL511();
  const key=store.get('tt-key','');
  if(!key){state.incidents=null;state.incError='';render();return;}
  const t=trip();
  try{
+  const flowP=fetchFlow(t,key).catch(()=>{});
   const boxes=tiles(t);const seen=new Map();
   const res=await Promise.all(boxes.map(async bbox=>{
    const u=`https://api.tomtom.com/traffic/services/5/incidentDetails?key=${encodeURIComponent(key)}&bbox=${bbox}&fields=${encodeURIComponent(TT_FIELDS)}&language=en-US&timeValidityFilter=present`;
@@ -459,6 +490,7 @@ async function fetchIncidents(){
   for(const list of res)for(const inc of list){const id=inc.properties&&inc.properties.id;if(id&&!seen.has(id))seen.set(id,inc);}
   state.incidents={trip:t.id,list:[...seen.values()],requests:boxes.length};state.incError='';state.incAt=Date.now();
   recordHistory(state.incidents.list);
+  await flowP;
  }catch(e){state.incError=e.message||'Could not load delays.';}
  render();
 }
@@ -850,7 +882,14 @@ function render(){
  if(KIOSK)$('routeLine').textContent=(dir==='go'?'To work':'To home')+' · '+t.route;
  const ttHave=!!(key&&state.incidents&&state.incidents.trip===t.id),flFeats=state.fl&&state.fl.feats||[];
  const have=ttHave||!!(state.fl&&state.fl.at);
- const incs=[...(ttHave?state.incidents.list:[]),...flFeats].map(r=>analyze(r,t)).filter(Boolean);
+ const flowFeats=ttHave&&state.flow&&state.flow.trip===t.id?state.flow.feats:[];
+ let incs=[...(ttHave?state.incidents.list:[]),...flFeats].map(r=>analyze(r,t)).filter(Boolean);
+ {const span=i=>{const a=t.pos(i.road,i.tail[1],i.tail[0]),b=i.pos;return [Math.min(a,b)-0.01,Math.max(a,b)+0.01];};
+  const rep=incs.filter(x=>!x.unconfirmed&&!x.minor);
+  for(const f of flowFeats.map(r=>analyze(r,t)).filter(Boolean)){const [a,b]=span(f);
+   const dup=rep.find(x=>x.road===f.road&&(!x.dir||x.dir===f.dir)&&(()=>{const [c,d]=span(x);return c<=b&&a<=d;})());
+   if(dup){if(dup.src!=='fl511'||dup.delayMin)continue;dup.delayMin=f.delayMin;dup.flowMph=f.p.mph;continue;} // FDOT report with no minutes: borrow the live slowdown
+   incs.push(f);}}
  const mine=(i)=>!i.dir||i.dir===travelDir(t,dir,i.road);
  const quiet=i=>i.unconfirmed||i.minor;
  const ahead=incs.filter(i=>mine(i)&&!quiet(i)),other=incs.filter(i=>!mine(i)&&!quiet(i)),maybe=incs.filter(i=>mine(i)&&quiet(i));
@@ -997,7 +1036,7 @@ function incCard(t,dir,i,otherSide){
  const near=nearestCam(t,i.road,i.head,otherSide?i.dir:want);
  const mm=near?mmOf(near.c):null;
  card.append(el('h3',{text:`${type} · ${ROADS[i.road].label}${i.dir?' '+DIRWORD[i.dir]:''}`}));
- const where=[i.p.from&&i.p.to?`${i.p.from} → ${i.p.to}`:(i.p.from||i.p.to||''),mm?`near MM ${mm}`:'' ].filter(Boolean).join(' · ');
+ const where=[i.p.from&&i.p.to?`${i.p.from} → ${i.p.to}`:(i.p.from||i.p.to||''),mm?`near MM ${Math.round(mm*10)/10}`:'' ].filter(Boolean).join(' · ');
  card.append(el('div',{class:'where',text:where||(near?`Near ${near.c.desc}`:'')}));
  if(!otherSide&&!i.unconfirmed&&!i.minor&&!(i.rel&&i.rel.far<-0.3)){const xl=crossLine(t,dir,i);if(xl)card.append(xl);}
  if(i.rel&&!otherSide){const n=i.rel.near,f=i.rel.far;
@@ -1006,6 +1045,8 @@ function incCard(t,dir,i,otherSide){
   else card.append(el('div',{class:'rel',text:`📍 ${n<10?n.toFixed(1):Math.round(n)} mi ahead of you · about ${Math.max(1,Math.round(n))} min at highway speed`}));}
  const b=el('div',{class:'badges'});
  if(i.flWork)b.append(el('span',{class:'badge yel',text:'ROADWORK'}));
+ if(i.src==='flow')b.append(el('span',{class:'badge speed',text:`LIVE SPEED${i.p.mph!=null?' · ~'+i.p.mph+' mph':''}`}));
+ if(i.flowMph!=null)b.append(el('span',{class:'badge speed',text:`moving ~${i.flowMph} mph`}));
  if(i.src==='fl511')b.append(el('span',{class:'badge fl',text:'FL511 · FDOT'+(i.p.fl&&i.p.fl.lanes?': '+i.p.fl.lanes:'')}));
  if(i.fresh)b.append(el('span',{class:'badge fresh',text:'NEW & SERIOUS: can get worse fast'}));
  if(i.growing)b.append(el('span',{class:'badge fresh',text:`↑ GROWING: ${i.tr.from} → ${i.delayMin} min in ${i.tr.mins} min`}));
@@ -1152,6 +1193,7 @@ function refreshImages(){state.imgStamp=Date.now();
   const pre=new Image();pre.onload=()=>{im.src=pre.src;};pre.src=imgUrl(c);});
  updateMeta();}
 function updateMeta(){const parts=[];if(state.incAt&&store.get('tt-key',''))parts.push('Delays '+new Date(state.incAt).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}));
+ if(state.flow&&state.flow.at&&store.get('tt-key',''))parts.push('Speeds '+new Date(state.flow.at).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})+(state.flow.err?' (partial)':''));
  if(state.fl&&state.fl.at)parts.push('FL511 '+new Date(state.fl.at).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})+(state.fl.stale||state.fl.err?' (stale)':''));
  parts.push('Images '+new Date(state.imgStamp).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}));$('updatedLine').textContent=parts.join(' · ');}
 

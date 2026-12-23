@@ -142,7 +142,7 @@ footer{color:var(--muted);font-size:12px;padding:16px 0 40px;border-top:1px soli
 /* ---- morning view (?view=morning) ---- */
 .kiosk body{font-size:20px}
 .kiosk .shell{width:min(1600px,calc(100% - 40px))}
-.kiosk #refreshBtn,.kiosk #stripRefresh,.kiosk #settingsBtn,.kiosk #tripSeg,.kiosk #dirSeg,.kiosk #onSeg,.kiosk #meCard,.kiosk #incCard,.kiosk #camsCard,.kiosk footer,.kiosk #tripNotes,.kiosk .actions button.quiet,.kiosk .summary .small{display:none!important}
+.kiosk #refreshBtn,.kiosk #stripRefresh,.kiosk #settingsBtn,.kiosk #tripSeg,.kiosk #dirSeg,.kiosk #onSeg,.kiosk #meCard,.kiosk #incCard,.kiosk #camsCard,.kiosk footer,.kiosk .actions button.quiet,.kiosk .summary .small{display:none!important}
 .kiosk .kclock{display:block;font-size:34px;font-weight:800;color:#a7efff;font-variant-numeric:tabular-nums}
 .kiosk .brand{font-size:26px}.kiosk #routeLine{font-size:22px;color:#fff;font-weight:700}.kiosk #updatedLine{font-size:16px}
 .kiosk main{display:grid;grid-template-columns:3fr 2fr;gap:20px;align-items:start}
@@ -184,7 +184,6 @@ footer{color:var(--muted);font-size:12px;padding:16px 0 40px;border-top:1px soli
   <details id="workBanner" class="workbanner hidden"></details>
   <div class="strip" id="strip"></div>
   <div class="legend"><span><i style="background:#2f8f68"></i>Clear</span><span><i style="background:#c79a2a"></i>Slow / incident</span><span><i style="background:#d4473f"></i>Major / closed</span><span><i style="background:#33415a"></i>No delay data</span><span>Numbers = minutes of delay · ✕ = closed</span></div>
-  <div id="tripNotes"></div>
  </section>
  <section class="card summary" id="summary" aria-live="polite"><h2>Checking the road…</h2></section>
 
@@ -252,14 +251,12 @@ footer{color:var(--muted);font-size:12px;padding:16px 0 40px;border-top:1px soli
 
 <script>
 'use strict';
-const APP_VERSION='4.50';
-// [road, FDOT id, description, direction, lat, lon, image channel] — backup copy of FDOT's FL511 camera layer.
+const APP_VERSION='4.51';
 const BAKED=[["I95","545","I-95 S of Woolbright","S",26.501722,-80.0785,4247,1948],["I95","546","I-95 at Woolbright","N",26.515265,-80.071946,4248,1949],["I95","548","I-95 N of Boynton","N",26.538532,-80.072771,4250,1951],["I95","549","I-95 N of Gateway","N",26.556846,-80.069539,4251,1952],["I95","550","I-95 S of Hypoluxo","N",26.570063,-80.069064,4253,1953],["I95","552","I-95 N of Lantana","N",26.59912,-80.068727,4255,1954],["I95","553","I-95 N of 6th Ave","S",26.614532,-80.068972,4256,1955],["I95","1452","I-95 NB at MM 63.7","N",26.618804,-80.067731,9805,2035],["I95","557","I-95 S of Southern","N",26.665983,-80.070762,4260,1959],["I95","1571","I-95 N of Southern","S",26.678847,-80.070075,4259,1960],["I95","559","I-95 at Belvedere","N",26.691095,-80.066476,4262,1961],["I95","560","I-95 N of Okeechobee","N",26.707385,-80.076202,4264,1962],["I95","562","I-95 N of PB Lakes","N",26.728686,-80.090906,4266,1964],["I95","563","I-95 S of 45th St.","N",26.743193,-80.090174,4267,1965],["I95","571","I-95 S of Blue Heron","N",26.770688,-80.095407,4275,1972],["I95","567","I-95 at Blue Heron","N",26.782453,-80.098786,4270,1968],["I95","566","I-95 S of Northlake","N",26.796,-80.098381,4269,1967],["I95","568","I-95 at Northlake Blvd","N",26.80949,-80.097761,4271,1969],["I95","570","I-95 at PGA","N",26.838652,-80.100543,4274,1971],["I95","578","I-95 N of PGA Blvd","N",26.849381,-80.107783,4276,1973],["I95","579","I-95 S of Donald Ross","N",26.86397,-80.116865,4277,1974],["I95","581","I-95 MP 85.1 Northbound","N",26.901794,-80.137786,4280,1976],["I95","582","I-95 S of Indiantown","N",26.917614,-80.144817,4281,1977],["I95","584","I-95 N of Indiantown Rd","N",26.943683,-80.15367,4282,1978],["I95","336","I-95 MP 89 Northbound","N",26.963216,-80.170657,4151,1878],["I95","337","I-95 MP 90.5 Northbound","N",26.981425,-80.183632,4152,1879],["I95","340","I-95 MP 95 Southbound","S",27.028827,-80.231619,4155,1882],["I95","342","I-95 MP 98 Northbound","N",27.071636,-80.245192,4157,1884],["I95","343","I-95 MP 99.5 Northbound","N",27.091963,-80.254205,4158,1885],["I95","345","I-95 MP 102.5 Northbound","N",27.126206,-80.282545,4160,1887],["I95","346","I-95 MP 104 Northbound","N",27.12747,-80.305063,4161,1888],["I95","350","I-95 MP 107 Southbound","S",27.13099,-80.353335,4166,1892],["I95","351","I-95 MP 108.5 Northbound","N",27.143446,-80.372421,4167,1893],["I95","489","I-95 MP 110 Southbound","S",27.159032,-80.389768,4218,1933],["I95","1541","I-95 MP 110 Northbound","N",27.15959,-80.388025,12487,5862],["I95","353","I-95 MP 111.1 Southbound","S",27.172173,-80.395896,11822,5037],["I95","355","I-95 MP 112 Southbound","S",27.18705,-80.399159,4170,1896],["I95","358","I-95 MP 114.5 Southbound","S",27.223635,-80.401736,4173,1899],["I95","360","I-95 MP 116 Southbound","S",27.241035,-80.41298,4175,1900],["I95","359","I-95 MP 116 Northbound","N",27.242358,-80.412308,11823,5038],["I95","1432","I-95 MP 117.5 Northbound","N",27.261989,-80.420884,11843,5057],["I95","362","I-95 MP 119 Southbound","S",27.282791,-80.425537,4176,1901],["I95","363","I-95 MP 120 Northbound","N",27.295939,-80.416396,4177,1902],["I95","364","I-95 MP 121 Northbound","N",27.309857,-80.413628,4178,1903],["I95","366","I-95 MP 122 Southbound","S",27.324487,-80.414629,4179,1904],["I95","369","I-95 MP 125 Southbound","S",27.365547,-80.414218,6139,2000],["I95","370","I-95 MP 126.5 Southbound","S",27.387676,-80.402944,4183,1907],["I95","372","I-95 MP 128 Northbound","N",27.405753,-80.388051,4185,1909],["I95","374","I-95 MP 130 Northbound","N",27.434481,-80.388349,11824,5039],["I95","375","I-95 MP 131 Northbound","N",27.450076,-80.394838,4186,1910],["I95","378","I-95 MP 133 Southbound","S",27.46499,-80.419099,4189,1913],["I95","377","I-95 MP 133 Northbound","N",27.465297,-80.418754,4188,1912],["I95","380","I-95 MP 134 Southbound","S",27.475048,-80.431534,4192,1915],["I95","379","I-95 MP 134 Northbound","N",27.47545,-80.430781,4190,1914],["I95","381","I-95 MP 135.5 Northbound","N",27.495911,-80.439394,9532,2022],["I95","382","I-95 MP 137 Northbound","N",27.515832,-80.447588,4194,1916],["I95","383","I-95 MP 138.5 Northbound","N",27.534614,-80.460824,4195,1917],["I95","384","I-95 MP 140 Northbound","N",27.551708,-80.474919,4196,1918],["I95","385","I-95 MP 141 Northbound","N",27.563619,-80.48473,4197,1919],["I95","386","I-95 MP 142 Northbound","N",27.575518,-80.49335,6141,2002],["I95","387","I-95 MP 143 Northbound","N",27.589116,-80.500442,4198,0],["I95","388","I-95 MP 144 Northbound","N",27.602813,-80.507587,4199,1921],["I95","389","I-95 MP 145 Southbound","S",27.617013,-80.515356,11825,5040],["I95","390","I-95 MP 146 Northbound","N",27.629372,-80.515173,6142,2003],["I95","394","I-95 MP 148 Southbound","S",27.656992,-80.526273,4202,1924],["I95","1079","I-95 MP 149 Southbound","S",27.672326,-80.531524,3833,1872],["I95","403","I-95 MP 150.5 Northbound","N",27.692337,-80.537063,4211,1932],["I95","397","I-95 MP 153.5 Southbound","S",27.735732,-80.54851,4204,1926],["I95","398","I-95 MP 155 Southbound","S",27.755909,-80.55194,4205,1927],["I95","1553","I-95 MP 158 Southbound","S",27.799491,-80.549567,4208,1929],["I95","402","I-95 MP 159 Southbound","S",27.81363,-80.549548,4210,1931],["I95","401","I-95 MP 159 Northbound","N",27.814811,-80.548261,4209,1930],["I95","1187","I-95 @ MM 160.4 NB","N",27.828905,-80.557594,9716,1174],["I95","1188","I-95 @ MM 161 NB","N",27.839151,-80.566885,9739,1197],["I95","1189","I-95 @ MM 162 NB","N",27.85046,-80.577292,9670,1128],["I95","1190","I-95 @ MM 163.1 SB","S",27.859035,-80.591669,9679,1137],["I95","1191","I-95 @ MM 163.6 SB","S",27.867287,-80.594179,3932,687],["I95","1995","I-95 @ MM 163.8 NB","N",27.870303,-80.589265,6308,769],["I95","1192","I-95 @ MM 164.1 SB","S",27.874362,-80.593879,9701,1159],["I95","1193","I-95 @ MM 165.1 NB","N",27.889194,-80.590617,9674,1132],["I95","1996","I-95 @ MM 165.6 SB","S",27.894826,-80.597076,6309,770],["I95","1194","I-95 @ MM 166 NB","N",27.903512,-80.594329,9678,1136],["I95","1195","I-95 @ MM 167 SB","S",27.916861,-80.602784,9672,1130],["I95","1997","I-95 @ MM 167.3 SB","S",27.919781,-80.603513,6310,771],["I95","670","I-95 @ MM 168.1 NB","N",27.932654,-80.601904,9698,1156],["I95","1416","I-95 @ MM 168.1-TPAS NB","N",27.93345,-80.602118,6311,772],["I95","1417","I-95 @ MM 169.4-TPAS SB","S",27.948634,-80.610895,6312,773],["I95","669","I-95 @ MM 169.4 SB","S",27.949734,-80.611131,9697,1155],["I95","668","I-95 @ MM 170.8 SB","S",27.968933,-80.616066,9673,1131],["I95","667","I-95 @ MM 171.9 NB","N",27.984927,-80.61789,9705,1163],["I95","666","I-95 @ MM 173.1 SB","S",27.997868,-80.632975,9675,1133],["I95","665","I-95 @ MM 174.1 SB","S",28.011054,-80.642309,9690,1148],["I95","664","I-95 @ MM 176 NB","N",28.036,-80.654261,9693,1151],["I95","663","I-95 @ MM 177.4 SB","S",28.047439,-80.672843,9685,1143],["I95","662","I-95 @ MM 178.1 SB","S",28.054257,-80.683765,9714,1172],["I95","1105","I-95 @ MM 179.8 SB","S",28.067758,-80.704407,9731,1189],["I95","1311","I-95 @ MM 180.5 NB","N",28.079534,-80.703763,3946,701],["I95","2038","I-95 @ MM 181.3 SB","S",28.091328,-80.708484,6318,778],["I95","2039","I-95 @ MM 181.8 SB","S",28.098597,-80.708463,6319,779],["I95","2037","I-95 @ MM 182.3 SB","S",28.107095,-80.708377,9364,1039],["I95","659","I-95 @ MM 183.3 SB","S",28.120344,-80.708441,454,615],["I95","658","I-95 @ MM 185 SB","S",28.143524,-80.708398,455,616],["I95","657","I-95 @ MM 186.2 SB","S",28.162727,-80.708248,456,617],["I95","656","I-95 @ MM 187.3 SB","S",28.179656,-80.708312,457,618],["I95","655","I-95 @ MM 188.5 NB","N",28.197189,-80.70651,458,619],["I95","654","I-95 @ MM 189.9 NB","N",28.216344,-80.712025,459,620],["I95","653","I-95 @ MM 191 SB","S",28.229976,-80.72093,460,621],["I95","1985","I-95 @ MM 192.1 NB","N",28.247121,-80.72093,9353,1028],["I95","652","I-95 @ MM 192.5 SB","S",28.25179,-80.727174,461,622],["I95","651","I-95 @ MM 193.5 SB","S",28.266513,-80.731444,462,623],["I95","650","I-95 @ MM 194.8 NB","N",28.285335,-80.732259,463,624],["I95","649","I-95 @ MM 195.6 NB","N",28.294367,-80.741915,464,625],["I95","648","I-95 @ MM 196.2 SB","S",28.297163,-80.75421,465,626],["I95","647","I-95 @ MM 196.8 SB","S",28.303058,-80.759983,466,627],["I95","688","I-95 @ MM 197.2 SB","S",28.310199,-80.764768,467,628],["I95","691","I-95 @ MM 198.8 NB","N",28.330637,-80.772621,468,629],["I95","1244","I-95 @ MM 199.5 NB","N",28.339514,-80.778458,469,630],["I95","702","I-95 @ MM 201.2 SB","S",28.358455,-80.796568,470,631],["I95","406","I-95 @ MM 202.4 SB","S",28.373635,-80.806546,471,632],["I95","1202","I-95 @ MM 203.8 NB","N",28.394326,-80.813477,473,634],["I95","1210","I-95 @ MM 203.9 SB","S",28.394345,-80.818583,472,633],["I95","1207","I-95 @ MM 204.6 SB","S",28.403556,-80.82206,474,635],["I95","1186","I-95 @ MM 205.2 SB","S",28.411577,-80.822746,475,636],["I95","1243","I-95 @ MM 205.7 NB","N",28.419579,-80.817232,476,637],["I95","1208","I-95 @ MM 206.5 SB","S",28.430618,-80.822768,477,638],["I95","2021","I-95 @ MM 208.1 SB","S",28.453882,-80.823712,8459,921],["I95","645","I-95 @ MM 208.8 SB","S",28.464635,-80.823626,479,639],["I95","644","I-95 @ MM 210 NB","N",28.48229,-80.820364,480,640],["I95","643","I-95 @ MM 210.5 SB","S",28.48561,-80.828819,1377,643],["I95","642","I-95 @ MM 211.7 SB","S",28.500018,-80.840406,1378,644],["I95","641","I-95 @ MM 212.9 NB","N",28.516535,-80.847659,1379,645],["I95","640","I-95 @ MM 213 SB","S",28.516875,-80.853431,1380,646],["I95","639","I-95 @ MM 214.3 SB","S",28.535878,-80.854074,1381,647],["I95","638","I-95 @ MM 215.4 SB","S",28.551919,-80.85401,1382,648],["I95","637","I-95 @ MM 216.6 SB","S",28.569277,-80.853881,1383,649],["I95","636","I-95 @ MM 217.7 NB","N",28.584728,-80.84901,1384,650],["I95","635","I-95 @ MM 218.2 NB","N",28.593151,-80.849032,1385,651],["I95","634","I-95 @ MM 219.9 NB","N",28.616661,-80.848839,9352,1027],["I95","1368","I-95 @ MM 221.2 SB","S",28.635006,-80.859546,3958,713],["I95","1369","I-95 @ MM 222.4 NB","N",28.652369,-80.86152,3959,714],["I95","631","I-95 @ MM 223.4 SB","S",28.665116,-80.871841,9349,1024],["I95","1370","I-95 @ MM 224.6 SB","S",28.68061,-80.878193,3960,715],["I95","1424","I-95 @ MM 224.6-TPAS NB","N",28.687105,-80.875768,9370,1045],["I95","1422","I-95 @ MM 224.6-TPAS NB","N",28.687877,-80.876111,9348,1023],["I95","1371","I-95 @ MM 225.6 SB","S",28.69422,-80.883858,3961,716],["I95","3560","I-95 @ MM 226.5-TPAS SB","S",28.706474,-80.888202,12415,5810],["I95","1425","I-95 @ MM 226.5-TPAS SB","S",28.707263,-80.889093,9371,1046],["I95","1423","I-95 @ MM 226.5-TPAS SB","S",28.707884,-80.889437,9354,1029],["I95","1374","I-95 @ MM 226.6 SB","S",28.70875,-80.889801,3964,719],["I95","1373","I-95 @ MM 227.3 SB","S",28.71784,-80.892934,3963,718],["I95","1372","I-95 @ MM 228.2 SB","S",28.729262,-80.88978,3962,717],["I95","1375","I-95 @ MM 228.8 NB","N",28.73929,-80.882635,3965,720],["I95","1376","I-95 @ MM 230.1 SB","S",28.756297,-80.892183,3966,721],["I95","1377","I-95 @ MM 231.1 SB","S",28.7708,-80.896239,3967,722],["I95","1378","I-95 @ MM 232.1 SB","S",28.78404,-80.899994,3968,723],["I95","1379","I-95 @ MM 232.9 SB","S",28.797186,-80.901508,3969,724],["I95","1380","I-95 @ MM 233.9 SB","S",28.811053,-80.905472,3970,725],["I95","1325","I-95 @ MM 234.8 SB","S",28.824672,-80.909686,3955,710],["I95","1381","I-95 @ MM 235.8 SB","S",28.838889,-80.914056,3971,726],["I95","1323","I-95 @ MM 236.9 SB","S",28.853367,-80.917239,3954,709],["I95","1322","I-95 @ MM 236.9 NB","N",28.853517,-80.916397,3953,708],["I95","1320","I-95 @ MM 237.8 SB","S",28.867297,-80.919469,3952,707],["I95","1319","I-95 @ MM 237.8 NB","N",28.867331,-80.918594,3951,706],["I95","1317","I-95 @ MM 238.9 NB","N",28.88241,-80.919842,3949,704],["I95","1318","I-95 @ MM 238.9 SB","S",28.882633,-80.924617,3950,705],["I95","1315","I-95 @ MM 239.8 SB","S",28.894789,-80.929949,3948,703],["I95","1362","I-95 @ MM 239.8 NB","N",28.895381,-80.928736,3956,711],["I95","1313","I-95 @ MM 240.8 SB","S",28.90941,-80.93836,3947,702],["I95","608","I-95 @ MM 240.8 NB","N",28.91008,-80.930056,9365,1040],["I95","607","I-95 @ MM 241.8 SB","S",28.92008,-80.94145,9394,1069],["I95","606","I-95 @ MM 241.8 NB","N",28.9205,-80.933296,9350,1025],["I95","605","I-95 @ MM 242.7 SB","S",28.93558,-80.94778,9381,1056],["I95","604","I-95 @ MM 242.7 NB","N",28.93625,-80.9397,9377,1052],["I95","692","I-95 @ MM 244 NB","N",28.95333,-80.9473,6301,763],["I95","597","I-95 @ MM 245.3 SB","S",28.9625,-80.960633,9375,1050],["I95","984","I-95 @ MM 245.2 NB","N",28.9635,-80.95205,6305,766],["I95","595","I-95 @ MM 246.1 SB","S",28.9745,-80.967693,9385,1060],["I95","594","I-95 @ MM 246.1 NB","N",28.97616,-80.959303,9357,1032],["I95","593","I-95 @ MM 247 SB","S",28.987,-80.975839,9351,1026],["I95","592","I-95 @ MM 247.1 NB","N",28.98833,-80.967,9356,1031],["I95","591","I-95 @ MM 247.7 SB","S",28.99833,-80.9832,9376,1051],["I95","1003","I-95 @ MM 247.7 NB","N",28.99933,-80.97445,3925,680],["I95","588","I-95 @ MM 248.9 NB","N",29.012,-80.981512,9388,1063],["I95","1382","I-95 @ MM 249.1 SB","S",29.01487,-80.99453,3972,727],["I95","1383","I-95 @ MM 250 SB","S",29.0205,-80.998827,3973,728],["I95","1384","I-95 @ MM 250 NB","N",29.0205,-80.98778,3974,729],["I95","1385","I-95 @ MM 250.8 SB","S",29.03433,-81.00828,3975,730],["I95","1427","I-95 @ MM 250.8 NB","N",29.035347,-80.997347,9366,1041],["I95","1387","I-95 @ MM 251.3 NB","N",29.04403,-81.00228,3976,731],["I95","1388","I-95 @ MM 251.4 SB","S",29.04583,-81.01148,3977,732],["I95","1389","I-95 @ MM 252.2 NB","N",29.058,-81.00361,3978,733],["I95","1390","I-95 @ MM 252.2 SB","S",29.058,-81.014325,3979,734],["I95","1391","I-95 @ MM 252.7 SB","S",29.063,-81.014325,3980,735],["I95","1392","I-95 @ MM 252.7 NB","N",29.063,-81.00361,3981,736],["I95","1393","I-95 @ MM 253.7 SB","S",29.07944,-81.02075,3982,737],["I95","1394","I-95 @ MM 253.7 NB","N",29.07944,-81.01105,3983,738],["I95","1395","I-95 @ MM 254.5 SB","S",29.09191,-81.02698,3984,739],["I95","1398","I-95 @ MM 256.3 SB","S",29.102676,-81.02962,3987,742],["I95","1396","I-95 @ MM 255.6 NB","N",29.103,-81.02261,3985,740],["I95","1397","I-95 @ MM 256.3 NB","N",29.110625,-81.028246,3986,741],["I95","1400","I-95 @ MM 257.4 SB","S",29.121373,-81.054382,3989,744],["I95","1399","I-95 @ MM 257.2 NB","N",29.1228,-81.04055,3988,743],["I95","1401","I-95 @ MM 258.2 SB","S",29.12856,-81.06421,3990,745],["I95","1402","I-95 @ MM 258.2 NB","N",29.12856,-81.051895,3991,746],["I95","1403","I-95 @ MM 259.1 NB","N",29.143315,-81.0641,3992,747],["I95","1404","I-95 @ MM 260.1 NB","N",29.15715,-81.07365,3993,748],["I95","1426","I-95 @ MM 261.1 NB","N",29.16775,-81.08075,4004,759],["I95","932","I-95 @ MM 261.3 SB","S",29.17101,-81.0887,6303,764],["I95","2020","I-95 @ MM 261.3 NB","N",29.17397,-81.08465,6313,774],["I95","1982","I-95 @ MM 262.4 SB","S",29.1844,-81.096,6314,775],["I95","516","I-95 @ MM 263 NB","N",29.19191,-81.08984,9389,1064],["I95","515","I-95 @ MM 264.2 SB","S",29.20716,-81.10295,9361,1036],["I95","1200","I-95 @ MM 265.1 SB","S",29.21857,-81.10678,9369,1044],["I95","1156","I-95 @ MM 266 NB","N",29.23258,-81.10316,9374,1049],["I95","1008","I-95 @ MM 267 SB","S",29.245816,-81.116437,9391,1066],["I95","1201","I-95 @ MM 267.8 NB","N",29.258584,-81.114463,9387,1062],["I95","1175","I-95 @ MM 269.1 SB","S",29.27149,-81.12519,9358,1033],["I95","1178","I-95 @ MM 269.9 NB","N",29.27783,-81.1188,9390,1065],["I95","1182","I-95 @ MM 271 SB","S",29.297,-81.13411,9384,1059],["I95","933","I-95 @ MM 272.2 SB","S",29.318,-81.13571,9382,1057],["I95","693","I-95 @ MM 273.3 NB","N",29.33566,-81.12681,9368,1043],["I95","505","I-95 @ MM 274.1 NB","N",29.34783,-81.12678,9359,1034],["I95","961","I-95 @ MM 276.1 SB","S",29.36266,-81.14113,9408,1083],["I95","1002","I-95 @ MM 278.3 NB","N",29.407077,-81.1521,9428,1103],["I95","964","I-95 @ MM 280.2 SB","S",29.42799,-81.1702,9398,1073],["I95","2387","I-95 @ MM 280.2 NB","N",29.430178,-81.163043,8446,915],["I95","965","I-95 @ MM 281.6 NB","N",29.45199,-81.1701,9407,1082],["I95","1115","I-95 @ MM 284 SB","S",29.47533,-81.188,9395,1070],["I95","2481","I-95 @ MM 285 NB","N",29.494895,-81.184844,8515,957],["I95","1004","I-95 @ MM 286 SB","S",29.50866,-81.20066,9404,1079],["I95","1420","I-95 @ MM 286-TPAS SB","S",29.513,-81.2089,6315,776],["I95","1421","I-95 @ MM 286-TPAS NB","N",29.513,-81.188,6316,777],["I95","968","I-95 @ MM 287.5 SB","S",29.53466,-81.21193,9397,1072],["I95","2482","I-95 @ MM 288 NB","N",29.539411,-81.203556,8516,958],["I95","969","I-95 @ MM 289 NB","N",29.55466,-81.21433,9403,1078],["I95","970","I-95 @ MM 291 SB","S",29.57866,-81.24,9405,1080],["I95","2490","I-95 @ MM 293 SB","S",29.598834,-81.253337,8517,959],["I95","971","I-95 @ MM 293.5 SB","S",29.60999,-81.25846,9409,1084],["I95","972","I-95 @ MM 295.5 NB","N",29.64199,-81.267,9425,1100],["I95","678","I-95 @ MM 296.5","N",29.6445,-81.2721,1041,1262],["I95","677","I-95 @ MM 297.4","N",29.6569,-81.2793,9586,1747],["I95","1000","I-95 @ MM 298.9 SB","S",29.660143,-81.29097,9426,1101],["I95","676","I-95 @ US-1 South","N",29.6622,-81.2872,9650,1811],["I95","675","I-95 @ MM 298.5","N",29.6657,-81.2939,1039,1261],["I95","674","I-95 @ MM 299.9","N",29.676438,-81.312861,9621,1782],["I95","673","I-95 @ MM 300.3","N",29.6804,-81.3185,1037,1260],["I95","672","I-95 @ MM 300.6","N",29.6842,-81.3204,9601,1762],["I95","671","I-95 @ MM 301.6","N",29.6979,-81.3268,1035,1259],["I95","670","I-95 @ MM 302.5","N",29.7107,-81.3319,9581,1742],["I95","669","I-95 @ MM 303.5","N",29.7246,-81.3369,1033,1258],["I95","668","I-95 @ MM 304.4","N",29.7361,-81.3421,9620,1781],["I95","667","I-95 @ SR-206","N",29.7482,-81.3467,9565,1726],["I95","666","I-95 @ MM 305.9","N",29.7564,-81.3503,1031,1257],["I95","665","I-95 @ MM 306.4","N",29.7643,-81.3534,9626,1787],["I95","664","I-95 @ MM 306.9","N",29.7701,-81.3558,1029,1256],["I95","663","I-95 @ MM 307.8","N",29.7837,-81.3612,9568,1729],["I95","662","I-95 @ MM 308.9","N",29.7975,-81.3667,1027,1255],["I95","661","I-95 @ MM 309.3","N",29.8044,-81.3689,9625,1786],["I95","660","I-95 @ MM 310.1","N",29.8148,-81.3736,1025,1254],["I95","659","I-95 @ SR-207","N",29.8252,-81.379,9642,1803],["I95","658","I-95 @ MM 311.9","S",29.8383,-81.3858,9629,1790],["I95","657","I-95 @ MM 312.4","N",29.8454,-81.3893,1023,1253],["I95","656","I-95 @ MM 313.3","N",29.8572,-81.394,9630,1791],["I95","655","I-95 @ MM 314.1","N",29.8689,-81.3976,1021,1252],["I95","654","I-95 @ MM 315.1","N",29.8825,-81.4017,9604,1765],["I95","653","I-95 @ MM 316","N",29.8951,-81.4055,1019,1251],["I95","652","I-95 @ MM 317","S",29.91,-81.41,9591,1752],["I95","651","I-95 @ SR-16","N",29.9172,-81.4122,9598,1759],["I95","650","I-95 @ MM 318.3","N",29.9272,-81.4174,1017,1250],["I95","649","I-95 @ MM 319.3","N",29.9385,-81.4285,9645,1806],["I95","648","I-95 @ MM 320.3","N",29.9494,-81.4386,1015,1249],["I95","647","I-95 @ MM 320.8","S",29.9549,-81.4432,9595,1756],["I95","646","I-95 @ MM 321.7","N",29.9665,-81.4497,1013,1248],["I95","645","I-95 @ MM 322.3","S",29.9743,-81.455,9579,1740],["I95","644","I-95 @ International Golf Pkwy","N",29.9869,-81.4626,9574,1735],["I95","643","I-95 @ MM 324.4","N",30.0012,-81.4705,1011,1247],["I95","642","I-95 @ MM 324.8","N",30.0064,-81.4744,9611,1772],["I95","641","I-95 @ MM 325.2","N",30.0113,-81.4773,1009,1246],["I95","640","I-95 @ MM 325.7","N",30.0185,-81.4817,9617,1778],["I95","639","I-95 @ MM 326.7","S",30.0311,-81.4893,1007,1245],["I95","637","I-95 @ MM 327.6","S",30.0425,-81.4962,9588,1749],["I95","636","I-95 @ MM 328.1","S",30.0503,-81.4975,1005,1244],["I95","633","I-95 @ CR-210","N",30.0654,-81.4982,9577,1738],["I95","632","I-95 @ MM 330.1","N",30.0786,-81.4988,9619,1780],["I95","376","I-95 at St Johns County Rest Area","N",30.086139,-81.497667,8239,1474],["I95","631","I-95 @ St Johns Cty Rest Area","N",30.0922,-81.4975,1003,1243],["I95","375","I-95 at Race Track Rd","N",30.103917,-81.503194,8238,1473],["I95","886","I-95 @ SR-9B","N",30.114489,-81.513187,1167,1310],["I95","374","I-95 N of SR-9B","N",30.121183,-81.520167,9652,1813],["I95","373","I-95 S of Old St Augustine Rd","S",30.130417,-81.530222,8237,1472],["I95","372","I-95 at Old St Augustine Rd","S",30.140861,-81.540528,8236,1471],["I95","370","I-95 N of Old St Augustine Rd","S",30.146694,-81.544833,8235,1470],["I95","369","I-95 S of Greenland Rd","S",30.156083,-81.549806,8234,1469],["I95","368","I-95 at I-295 / 9A South","S",30.166194,-81.555028,8233,1468],["I95","367","I-95 at I-295 / 9A South","S",30.169389,-81.557833,8371,1603],["I95","287","I-95 N of I-295 South","S",30.179667,-81.55925,8333,1565],["I95","286","I-95 at US-1 / Philips Hwy","N",30.184944,-81.557778,8332,1564],["I95","285","I-95 at Southside Blvd Exit","N",30.198917,-81.55675,9639,1800],["I95","284","I-95 N of Southside Blvd","N",30.209861,-81.563806,8331,1563],["I95","283","I-95 at Baymeadows Rd","N",30.22125,-81.571222,8330,1562],["I95","282","I-95 N of Baymeadows Rd","N",30.230944,-81.577583,8329,1561],["I95","281","I-95 S of Butler Blvd","N",30.24125,-81.5855,8328,1560],["I95","280","I-95 at Butler Blvd","N",30.248611,-81.593861,8327,1559],["I95","1051","I-95 N of Butler Blvd","N",30.25106,-81.595995,1291,1372],["JTB","352","SR-202 / Butler Blvd E of I-95","E",30.25135,-81.58871,9276,1716],["JTB","471","SR-202 / Butler Blvd E of Belfort Rd","W",30.25067,-81.57355,8263,1498],["JTB","792","SR-202 W of Southside Blvd","E",30.249762,-81.563229,1055,1269],["JTB","789","SR-202 @ Southside Blvd","W",30.250151,-81.552071,9563,1724],["JTB","613","SR-202 / Butler Blvd E of Southside Blvd","E",30.249778,-81.54472,1001,1242],["JTB","614","SR-202 / Butler Blvd at Gate Pkwy","E",30.249983,-81.535552,9597,1758],["JTB","602","SR-202 / Butler Blvd at MM 5.4 E of I-295E","W",30.254048,-81.514037,9608,1769],["JTB","1553","SR-202 / Butler Blvd East of I-295E","W",30.254127,-81.509897,9904,1831],["JTB","615","SR-202 / Butler Blvd at Kernan Blvd","W",30.252515,-81.498689,9585,1746],["JTB","791","SR-202 W of Hodges Blvd","W",30.2508,-81.488943,9590,1751],["JTB","790","SR-202 @ Hodges Blvd","W",30.251857,-81.465961,1053,1268],["JTB","793","SR-202 E of Hodges Blvd","E",30.251801,-81.453666,9631,1792],["JTB","795","SR-202 W of San Pablo","W",30.257102,-81.441736,9566,1727],["JTB","797","SR-202 @ Intracoastal West","E",30.257065,-81.429805,9605,1766],["TPK","3284","Tpke MM 85.6 S of Boynton Bch Blvd","S",26.503946,-80.172789,5568,2879],["TPK","3285","Tpke MM 86 at Boynton Bch Blvd","S",26.5096,-80.172876,5569,2880],["TPK","4079","Tpke MM 86.5","S",26.521751,-80.172643,11864,5097],["TPK","3286","Tpke MM 86.8 N of Boynton Bch Blvd","S",26.52536,-80.172729,5570,2881],["TPK","3882","Tpke MM 86.9","N",26.527011,-80.170178,11066,4284],["TPK","3883","Tpke MM 87 SB at Boynton Bch","S",26.528379,-80.174961,11067,4285],["TPK","3992","Tpke MM 87.7 NB","S",26.547878,-80.173072,9772,3504],["TPK","3993","Tpke MM 89.4 at Lantana Toll Plaza","N",26.56331,-80.174016,9791,3523],["TPK","3611","Tpke MM 89.6 at Lantana Toll Plaza","S",26.567759,-80.173336,5623,2928],["TPK","3994","Tpke MM 90.5","S",26.592595,-80.173566,9770,3502],["TPK","3291","Tpke MM 91.5","S",26.594101,-80.173656,5575,2882],["TPK","3998","Tpke MM 92.3 SB","S",26.607138,-80.17378,9784,3516],["TPK","3997","Tpke MM 93.4 at Lake Worth Rd","S",26.620528,-80.174102,9783,3515],["TPK","3294","Tpke MM 94.2","S",26.630425,-80.175156,5578,2883],["TPK","3870","Tpke MM 94.3 NB","N",26.631316,-80.174138,11062,4280],["TPK","4153","Tpke MM 94.4 NB","N",26.633706,-80.173995,12485,5858],["TPK","3871","Tpke MM 94.5 SB","S",26.636725,-80.175239,11063,4281],["TPK","4120","Tpke MM 94.5 NB","N",26.63689,-80.174274,12129,5423],["TPK","3297","Tpke MM 94.9 NB","N",26.643124,-80.173716,11971,5254],["TPK","3298","Tpke MM 95.8","N",26.657258,-80.174081,5581,2886],["TPK","3299","Tpke MM 96.7 NB","N",26.668553,-80.172836,11969,5252],["TPK","3300","Tpke MM 97.9","S",26.684814,-80.16286,5583,2888],["TPK","3301","Tpke MM 98.5 NB","N",26.691944,-80.155949,11970,5253],["TPK","3302","Tpke MM 99.3 at Okeechobee Blvd","S",26.701013,-80.147891,5585,2890],["TPK","3303","Tpke MM 99.9","N",26.708082,-80.140497,5586,2891],["TPK","3873","Tpke MM 99.9 T N","N",26.709738,-80.13743,7880,3421],["TPK","3612","Tpke MM 99.1 N","N",26.710814,-80.138313,5624,2929],["TPK","3613","Tpke mm 99.1 S","S",26.711244,-80.139045,5625,2930],["TPK","3304","Tpke MM 100.5","N",26.717107,-80.136035,5587,2892],["TPK","3305","Tpke MM 101.5","S",26.728859,-80.135644,5588,2893],["TPK","3306","Tpke MM 102.5","S",26.74405,-80.134975,5589,2894],["TPK","3307","Tpke MM 103.7","S",26.761083,-80.13415,5590,2895],["TPK","3308","Tpke MM 104.5","S",26.771911,-80.133332,5591,2896],["TPK","3309","Tpke MM 105.5","S",26.784043,-80.132518,5592,2897],["TPK","3310","Tpke MM 106.3 N of SR-710","N",26.794884,-80.131208,5593,2898],["TPK","3311","Tpke MM 107.1 at SR-710","S",26.810221,-80.131388,5594,2899],["TPK","3312","Tpke MM 108","S",26.824009,-80.130885,5595,2900],["TPK","3824","Tpke MM 108.6","S",26.832001,-80.130452,7514,3404],["TPK","3313","Tpke MM 109.1 at PGA Blvd","S",26.839634,-80.130297,5596,2901],["TPK","3554","Tpke MM 110.1","S",26.853991,-80.129697,5621,2926],["TPK","3315","Tpke MM 111.1","S",26.868441,-80.129148,5597,2902],["TPK","3316","Tpke MM 112.2","S",26.883362,-80.131521,5598,2903],["TPK","3317","Tpke MM 113.3","S",26.898235,-80.138086,5599,2904],["TPK","3318","Tpke MM 114.6","N",26.915028,-80.144854,5600,2905],["TPK","3319","Tpke MM 115.2","S",26.924632,-80.149655,5601,2906],["TPK","3320","Tpke MM 116","S",26.935329,-80.154335,5602,2907],["TPK","3322","Tpke MM 117.1","S",26.949004,-80.161961,5604,2909],["TPK","3323","Tpke MM 118.2","S",26.962412,-80.171744,5605,2910],["TPK","3324","Tpke MM 119.3","S",26.975207,-80.181019,5606,2911],["TPK","3325","Tpke MM 120.3","S",26.987929,-80.190286,5607,2912],["TPK","3326","Tpke MM 121.3","S",26.998684,-80.201145,5608,2913],["TPK","3327","Tpke MM 122.3","S",27.008716,-80.212705,5609,2914],["TPK","3328","Tpke MM 123.4","S",27.019218,-80.224691,5610,2915],["TPK","3329","Tpke MM 124.4","S",27.029944,-80.235686,5611,2916],["TPK","3330","Tpke MM 125.3","S",27.043333,-80.239653,5612,2917],["TPK","3331","Tpke MM 126.4","S",27.058149,-80.24099,5613,2918],["TPK","3332","Tpke MM 127.4","S",27.072366,-80.247212,5614,2919],["TPK","3333","Tpke MM 128.4","S",27.085805,-80.253283,5615,2920],["TPK","3334","Tpke MM 129.4","N",27.099271,-80.259709,5616,2921],["TPK","3335","Tpke MM 130.4","S",27.110168,-80.270125,5617,2922],["TPK","3336","Tpke MM 131.6","S",27.124546,-80.279953,5618,2923],["TPK","3337","Tpke MM 132.4","S",27.134295,-80.28653,5619,2924],["TPK","3338","Tpke MM 133.1","N",27.143683,-80.292287,5397,2814],["TPK","3339","Tpke MM 133.8 S of Stuart","S",27.152638,-80.298971,5398,2815],["TPK","3626","Tpke MM 134.1","N",27.158877,-80.300798,5422,2839],["TPK","3340","Tpke MM 134.5 at Stuart","S",27.161291,-80.30484,5399,2816],["TPK","3341","Tpke MM 135.5","S",27.173038,-80.312724,5400,2817],["TPK","3342","Tpke MM 136.4","S",27.184696,-80.3207,5401,2818],["TPK","3343","Tpke MM 137.2","S",27.19501,-80.327099,5402,2819],["TPK","3344","Tpke MM 138.3 at Becker Rd","S",27.209882,-80.334078,5403,2820],["TPK","3345","Tpke MM 139.2","S",27.221047,-80.339413,5404,2821],["TPK","3346","Tpke MM 140.2","S",27.234975,-80.343907,5405,2822],["TPK","3347","Tpke MM 141.1","S",27.247318,-80.347171,5406,2823],["TPK","3823","Tpke MM 141.5","S",27.25312,-80.348391,7516,3406],["TPK","3348","Tpke MM 142","S",27.260065,-80.351179,5407,2824],["TPK","3349","Tpke MM 143.1 at Port St Lucie","S",27.2735,-80.358652,5408,2825],["TPK","3688","Tpke MM 143.1-NB","N",27.273627,-80.358709,5425,2842]];
 const BAKED_DATE='Nov 24, 2026';
 const ARC='https://services.arcgis.com/3wFbqsFPLeKqOlIK/arcgis/rest/services/FL511_Traffic_Cameras/FeatureServer/0/query';
 const IMG_OK=/^https:\/\/(images-dis|snapshots)\.divas\.cloud\//;
 
-// Only suggest switching highways when it saves at least this many minutes (Settings; default 10, set on this device).
 const swMin=()=>{const v=parseInt(store.get('switch-min','10'),10);return v>0?v:10;};
 const ROADS={
  I95:{label:'I-95',where:"HIGHWAY='I-95' AND LATITUDE BETWEEN 26.4 AND 30.3",axis:'lat',aliases:['I95']},
@@ -273,23 +270,17 @@ const TRIPS={
   pos:(road,lat,lon)=>lat,
   stops:[
    {pos:26.50,name:'Gateway Blvd',short:'Gateway',ex:'I-95 Exit 59',on:'I95'}, // work end: only on I-95
-   // Getting to/from the Turnpike from Gateway: I-95 one exit south to Boynton Beach Blvd (Exit 57), ~6 mi west to Tpk Exit 86 (left turn for NB).
    {pos:26.527,name:'Boynton Beach Blvd',short:'Boynton',ex:'I-95 Exit 57 · Tpk Exit 86',sw:21,timed:true}, // timed: CarMax/Gateway → on the Turnpike NB, 21 min (Fri 5:10–5:31 PM rush)
-   // Lake Worth Rd has no I-95 exit: from Tpk Exit 93 go east on Lake Worth Rd, then up/down to I-95 at 10th Ave N (Exit 64) or 6th Ave S (Exit 63).
    {pos:26.617,name:'Lake Worth Rd',short:'Lk Worth',ex:'I-95 Exit 64 · Tpk Exit 93',sw:22,via:'Lake Worth Rd has no I-95 exit; use 10th Ave N (Exit 64) or 6th Ave S (Exit 63)'},
    {pos:26.683,name:'Southern Blvd',short:'Southern',ex:'I-95 Exit 68 · Tpk Exit 97',sw:14},
    {pos:26.704,name:'Okeechobee Blvd',short:'Okee',ex:'I-95 Exit 70 · Tpk Exit 99',sw:18},
-   // Bee Line (SR-710) has no I-95 exit: Tpk Exit 107 (SunPass only) → Bee Line SE → Northlake Blvd east → I-95 Exit 77.
    {pos:26.805,name:'Bee Line via Northlake Blvd',short:'Bee Line',ex:'I-95 Exit 77 · Tpk Exit 107',sw:10},
    {pos:26.839,name:'PGA Blvd',short:'PGA',ex:'I-95 Exit 79 · Tpk Exit 109',sw:12},
    {pos:26.935,name:'Jupiter (Indiantown Rd)',short:'Jupiter',ex:'I-95 Exit 87 · Tpk Exit 116',sw:3},
    {pos:27.152,name:'Martin Hwy',short:'Martin',ex:'I-95 Exit 110 · Tpk Exit 133',sw:10},
    {pos:27.21,name:'Becker Rd',short:'Becker',ex:'I-95 Exit 114 · Tpk Exit 138',sw:6},
    {pos:27.285,name:'Gatlin / PSL',short:'Gatlin',ex:'I-95 Exit 118 · Tpk Exit 142',end:{I95:13,TPK:2}} // minutes of local roads from each highway's exit to home (estimate)
-  ],
-  notes:['Turnpike has no exits for about 17 miles between Martin Hwy (Exit 133) and Jupiter (Exit 116). Southbound, Martin Hwy is your last chance to switch to I-95.',
-         'From Gateway, the Turnpike is via Boynton Beach Blvd: I-95 south one exit (Exit 57), then about 6 miles west to Turnpike Exit 86. Northbound entrance is a left turn. Timed at 21 min in Friday rush hour.',
-         'Minutes under each crossover = time to switch highways there. Green = timed on a real drive; grey ~ = estimate.']},
+  ],},
  jax:{id:'jax',title:'Jacksonville',route:'PSL → I-95 → JTB (Exit 344) → Jax Beaches',go:'↑ To Jax Beaches',back:'↓ Back home',goIncreasing:true,parallel:false,
   legs:[{road:'I95',min:27.22,max:30.2515},{road:'JTB',min:-81.592,max:-81.42}],
   pos:(road,lat,lon)=>road==='JTB'?30.2515+Math.max(0,lon-JTB_LON0):lat,
@@ -299,8 +290,7 @@ const TRIPS={
    {pos:29.013,name:'New Smyrna',short:'NSB',ex:'MM 249'},{pos:29.262,name:'Daytona / Ormond',short:'Daytona',ex:'MM 268'},{pos:29.555,name:'Palm Coast',short:'Palm Cst',ex:'MM 289'},
    {pos:29.925,name:'St. Augustine',short:'St Aug',ex:'MM 318'},{pos:30.17,name:'I-295',short:'I-295',ex:'MM 337'},{pos:30.2515,name:'JTB exit',short:'JTB',ex:'Exit 344'},
    {pos:30.43,name:'Jax Beaches',short:'Beach',ex:'JTB at the Intracoastal'}
-  ],
-  notes:['The Jacksonville route has one road, so there is no road-by-road suggestion. Use the problem cards and cameras to judge how bad a slowdown is before you leave.']}
+  ],}
 };
 const CAT={0:'Incident',1:'Crash',2:'Fog',3:'Dangerous conditions',4:'Rain',5:'Ice',6:'Slow traffic',7:'Lane closed',8:'Road closed',9:'Road work',10:'Wind',11:'Flooding',14:'Broken-down vehicle'};
 const MAG={0:'',1:'Minor',2:'Moderate',3:'Major',4:''};
@@ -312,15 +302,11 @@ const store={get(k,d){try{const v=localStorage.getItem(k);return v===null?d:v}ca
 const state={on:store.get('on','both'),trip:store.get('trip','commute'),dir:store.get('dir','go'),road:store.get('road','I95'),
  cams:[],camSource:'',incidents:null,incError:'',incAt:0,imgStamp:Date.now(),open:{}};
 if(!TRIPS[state.trip])state.trip='commute';
-// Morning view for a wall screen (e.g. a Home Assistant webpage card): open with ?view=morning
-// (add &dir=home for the evening). Commute, both roads, big blocks and times only. Nothing is saved.
 const QS=new URLSearchParams(location.search),KIOSK=QS.get('view')==='morning';
 if(KIOSK){state.trip='commute';state.dir=QS.get('dir')==='home'?'back':'go';state.on='both';document.documentElement.classList.add('kiosk');}
-// Cameras whose image fails to load are hidden for 6 hours, then retried.
 const DEAD_MS=6*3600e3;
 state.dead=(()=>{try{const d=JSON.parse(store.get('dead-v1','{}'));for(const k in d)if(Date.now()-d[k]>DEAD_MS)delete d[k];return d;}catch(e){return {};}})();
 const saveDead=()=>store.set('dead-v1',JSON.stringify(state.dead));
-// Delay history per TomTom incident id (last 2 h), to tell growing problems from easing or stale ones.
 state.hist=(()=>{try{return JSON.parse(store.get('hist-v1','{}'));}catch(e){return {};}})();
 function recordHistory(list){const now=Date.now();
  for(const inc of list){const p=inc.properties||{};if(!p.id)continue;(state.hist[p.id]=state.hist[p.id]||[]).push([now,p.delay||0]);}
@@ -359,8 +345,6 @@ function sectionName(t,i,dir){const a=t.stops[i],b=t.stops[i+1];return increasin
 function camsFor(t,road){return state.cams.filter(c=>c.road===road&&inLeg(t,road,c.lat,c.lon));}
 function lineFor(t,road){return camsFor(t,road).slice().sort((a,b)=>t.pos(road,a.lat,a.lon)-t.pos(road,b.lat,b.lon)).map(c=>[c.lon,c.lat]);}
 const mmRaw=c=>{const m=/M[MP]\s*([\d.]+)/i.exec(c.desc);return m?Number(m[1]):null;};
-// Many Palm Beach I-95 cameras are named by street ('I-95 N of Gateway'), not mile marker.
-// Estimate theirs from the named cameras on either side (I-95 and Turnpike run north-south here).
 const mmRefs={};
 function mmInfo(c){const r=mmRaw(c);if(r!=null)return {mm:r,est:false};if(c.road==='JTB')return null;
  const key=c.road+'|'+state.cams.length;let refs=mmRefs[key];
@@ -379,8 +363,6 @@ const SKIP_CAM=/TPAS|rest area|service plaza|truck parking/i; // rest stops: par
 function makeCam(road,id,desc,dir,lat,lon,img){img=String(img).replace('/DGI//','/DGI/');if(!IMG_OK.test(img)||!isFinite(lat)||!isFinite(lon)||SKIP_CAM.test(String(desc)))return null;
  return {road,id:String(id),desc:String(desc).replace(/\s+/g,' ').trim(),dir:/^[NSEW]$/.test(dir)?dir:'',lat:+lat,lon:+lon,img,key:road+'|'+img};}
 function bakedCams(){return BAKED.map(r=>{const c=makeCam(r[0],r[1],r[2],r[3],r[4],r[5],`https://images-dis.divas.cloud/DGI/chan-${r[6]}_h.jpg`);if(c&&r[7])c.fl=r[7];return c;}).filter(Boolean);}
-// FL511's website numbers cameras differently from FDOT's list; the built-in list carries FL511's number.
-// Cameras loaded live from FDOT get it by matching location (same spot, same direction).
 let flIndex=null;
 function flIdOf(c){if(c.fl)return c.fl;if(!flIndex){flIndex=BAKED.filter(r=>r[7]).map(r=>[r[4],r[5],r[3],r[7]]);}
  let best=null;for(const r of flIndex){const d=Math.hypot(r[0]-c.lat,(r[1]-c.lon)*0.89)+(r[2]===c.dir?0:0.0003);if(!best||d<best[0])best=[d,r[3]];}
@@ -426,9 +408,6 @@ function tiles(t){ // small boxes hugging the route, each well under TomTom's 10
  return out.map(b=>[b.minLon-pad,b.minLat-pad,b.maxLon+pad,b.maxLat+pad].map(v=>v.toFixed(4)).join(','));
 }
 /* ---------- Florida 511 (via your Cloudflare relay) ---------- */
-// Each FL511 event is turned into the same shape as a TomTom report, so it goes through the same
-// road matching, direction, sections and same-spot merging. FL511 gives no delay minutes; what it adds
-// is how many lanes are blocked and that a traffic center has confirmed it.
 const FL_CAT={crash:1,incident:0,closure:8,congestion:6,construction:9,disabled:14,weather:3,event:0};
 function flRoadNum(r){return /\bI-?\s?95\b/i.test(r)?'I-95':/turnpike|tpke|\bSR-?\s?91\b/i.test(r)?'FL-91':/SR-?\s?202|butler|JTB/i.test(r)?'SR-202':null;}
 function flFeature(e){const rn=flRoadNum(e.road||'');if(!rn||!isFinite(e.lat)||!isFinite(e.lon))return null;const lanes=e.lanes||'';
@@ -448,9 +427,6 @@ async function fetchFL511(){const url=store.get('fl-relay','');if(!url){state.fl
  finally{clearTimeout(to);}
  render();}
 
-// Live speeds: TomTom Routing, told to follow each highway (supporting points along it, in driving order), returns every stretch
-// where traffic is moving slower than normal (sectionType=traffic), whether or not anyone reported an incident.
-// 1 request per road per direction. Turned into 'Slow traffic' items that go through the same matching as incidents.
 const FLOW_RN={I95:'I-95',TPK:'FL-91',JTB:'SR-202'};
 async function fetchFlow(t,key){
  const jobs=[];
@@ -512,8 +488,6 @@ function analyze(raw,t){
  for(const l of t.legs){const line=lineFor(t,l.road);if(line.length<2)continue;
   const d=Math.min(distToLine(head,line),distToLine(tail,line));
   const named=nums.length>0&&roadNamed(nums,l.road);
-  // No road number from TomTom: only accept it if its from/to actually names this highway.
-  // (Side streets like the Town Center or a mall access road sit within a few hundred meters of JTB/I-95.)
   const ends=[p.from||'',p.to||''];
   const ok=named?d<=2:(nums.length===0&&d<=0.25&&ends.some(e=>ROAD_RX[l.road].test(e)));
   if(ok&&(!best||d<best.d))best={road:l.road,d};}
@@ -530,25 +504,18 @@ function analyze(raw,t){
  const desc=(p.events||[]).map(e=>e.description).filter(Boolean);
  const closed=cat===8||desc.some(d=>/road closed|all lanes (are )?(closed|blocked)|closed to (all )?traffic/i.test(d));
  const laneClosed=!closed&&(cat===7||desc.some(d=>/lanes? (closed|blocked)/i.test(d)));
- // TomTom's 'magnitude' says how slow traffic is, not for how long, so red needs a real delay (or a closure).
- // Reports that sit only on an exit/entry ramp (neither end names the highway) are capped at yellow.
  const ROADRX=ROAD_RX[road];
  const ends=[p.from||'',p.to||''];
  const isExit=e=>/\bexit\b|\bramp\b|\bentry\b/i.test(e);
- // ramp = one end is an exit/ramp and the other is a plain street (between two exits = the highway itself)
  const ramp=ends[0]&&ends[1]&&isExit(ends[0])!==isExit(ends[1])&&!ends.some(e=>ROADRX.test(e))&&(p.length||0)<2000&&!closed;
  let sev=0;
  if(cat===8||closed||delayMin>=15||((mag===3||mag===4)&&delayMin>=5))sev=2;
  else if(mag>=2||delayMin>=5||[1,7,11,14].includes(cat)||(mag===1&&delayMin>=2)||(cat===6&&delayMin>=2))sev=1;
  if(ramp)sev=Math.min(sev,1);
  if(cat===9&&delayMin<2&&mag<2)sev=0;
- // TomTom includes scheduled work and ramp closures, often marked 'probable'. Those go in a separate,
- // collapsed list and do not turn the strip red unless traffic is actually being delayed.
  const prob=p.probabilityOfOccurrence||'certain';
  const workish=cat===9||desc.some(d=>/road ?works|construction|maintenance|ramp|slip road|exit|entry|on-?ramp|off-?ramp/i.test(d));
  let unconfirmed=(prob!=='certain'&&delayMin<5&&mag<3)||(closed&&delayMin===0&&mag!==3&&workish)||((cat===8||closed)&&delayMin===0&&prob!=='certain');
- // Long-running closures with no delay (days-old ramp or construction work) and closures where TomTom's
- // from/to are the same cross street (e.g. "Cheney Hwy → Cheney Hwy") are almost never the highway itself.
  const longRunning=ageMin!==null&&ageMin>12*60&&delayMin===0;
  const crossStreet=!!(p.from&&p.to&&norm(p.from)===norm(p.to)&&!roadNamed([norm(p.from)],road));
  const why=unconfirmed?(prob!=='certain'?`reported as "${prob.replace('_',' ')}"`:'scheduled work or ramp, no delay'):'';
@@ -557,15 +524,12 @@ function analyze(raw,t){
   unconfirmed=true;why2=crossStreet?`on ${p.from} (cross street or ramp), no delay`:`open for ${Math.round(ageMin/60)} h with no delay: likely long-term work`;}
  if(unconfirmed)sev=0;
  const fresh=!unconfirmed&&!ramp&&ageMin!==null&&ageMin<=45&&(cat===1||cat===8||closed||delayMin>=10||(laneClosed&&delayMin>=5));
- // Minor: shoulder-only breakdowns, road work, or anything over an hour old that is barely slowing traffic.
  const shoulderOnly=desc.some(d=>/shoulder/i.test(d))&&!desc.some(d=>/lanes? (closed|blocked)|all lanes|road closed/i.test(d));
  const tr=trendOf(p.id,delayMin);
  const growing=!!tr&&tr.change>=3&&delayMin>=5, easing=!!tr&&tr.change<=-3;
  const flHard=p.src==='fl511'&&!shoulderOnly&&(closed||laneClosed||cat===1); // FL511 has no delay minutes, so don't call these minor
  const minor=!flHard&&!closed&&!growing&&delayMin<3&&(cat===14||shoulderOnly||cat===9||(ageMin!==null&&ageMin>60)||ramp);
  if(minor)sev=0;
- // FDOT roadwork that blocks lanes on the highway: always shown as a main card (yellow; red if the road is closed),
- // never filed under planned/minor, since FL511 lists it only while the work zone is set up or scheduled.
  const flRoadwork=p.src==='fl511'&&cat===9&&!shoulderOnly; // any FDOT work zone on the highway (for the roadwork banner)
  const flSched=flRoadwork&&ageMin!=null&&ageMin<0;            // listed with a start time still to come
  const flWork=flRoadwork&&!flSched&&(laneClosed||closed);
@@ -575,8 +539,6 @@ function analyze(raw,t){
  const score=minor?0:unconfirmed?0:growing?delayMin+10:ramp?Math.min(delayMin,5):delayMin+(closed?60:0)+(fresh?15:0)+(cat===1?5:0);
  return {raw,p,flWork,flRoadwork,flSched,road,dir,pos,head,tail,cat,mag,delayMin,lenMi:(p.length||0)/1609.34,ageMin,lastRep,desc,closed,laneClosed,sev,fresh:fresh||(p.src==='fl511'&&!!p.fl&&p.fl.many&&ageMin!==null&&ageMin<=45),score:score+(p.src==='fl511'&&p.fl&&p.fl.many?30:0),src:p.src||'tomtom',unconfirmed,prob,why:why2,ramp,minor,tr,growing,easing,sec:sectionIndex(t,pos)};
 }
-// FDOT's direction field is unreliable in some districts (nearly all 'N'), so a camera pointed your way
-// only wins if it is about as close as the nearest camera overall.
 function nearestCam(t,road,pt,want){
  let best=null,bestAny=null;
  for(const c of camsFor(t,road)){if(isDead(c))continue;const d=km(pt,[c.lon,c.lat]);
@@ -588,8 +550,6 @@ function nearestCam(t,road,pt,want){
 
 /* ---------- where am I (memory only, never saved or sent) ---------- */
 state.me=null;state.meMsg='';state.lineCache={};
-// Distances run along a smoothed centerline: cameras alternate between the two sides of the road,
-// so measuring camera-to-camera would zigzag and overstate miles. Points are averaged in ~4 km bins.
 function milesLine(t,road){const k=t.id+'|'+road+'|'+state.cams.length;if(state.lineCache[k])return state.lineCache[k];
  const bins=new Map();
  for(const c of camsFor(t,road)){const b=Math.floor(t.pos(road,c.lat,c.lon)/0.04);const v=bins.get(b)||[0,0,0];v[0]+=c.lon;v[1]+=c.lat;v[2]++;bins.set(b,v);}
@@ -611,7 +571,6 @@ function meInfo(t){const m=state.me;if(!m)return null;let best=null;const by={};
 function relTo(t,dir,i,me){const sg=increasing(t,dir)?1:-1;const meMi=t.parallel?(me.by[i.road]||{}).mi:me.mi;if(meMi==null)return null;
  const h=alongMi(t,i.road,i.head[0],i.head[1]),tl=alongMi(t,i.road,i.tail[0],i.tail[1]);if(!h||!tl)return null;
  const rh=(h.mi-meMi)*sg,rt=(tl.mi-meMi)*sg;return {near:Math.min(rh,rt),far:Math.max(rh,rt)};}
-// 'Keep my spot updated': only the on/off choice is saved, never the location itself.
 state.follow=store.get('follow','0')==='1';let locating=false;
 function locateOnce(quiet){
  if(!('geolocation' in navigator)){state.meMsg='This browser can’t share location. Pick a spot from the list instead.';render();return;}
@@ -622,10 +581,6 @@ function locateOnce(quiet){
   e=>{locating=false;if(e.code===1&&state.follow){state.follow=false;store.set('follow','0');}
    state.meMsg=e.code===1?'Location permission was declined. You can pick a spot from the list instead.':quiet&&state.me?'Couldn’t update your location just now; showing the last spot.':'Couldn’t get your location. Try again or pick a spot from the list.';render();},
   {enableHighAccuracy:true,timeout:30000,maximumAge:quiet?0:60000});}
-// Auto-off when you leave the highway. Only counts after it has seen you on the route this time,
-// so turning it on at home doesn't switch it right back off. Near the end of the route, the first
-// fix off the road means you've arrived. Anywhere else it waits ~8 minutes off the road, because
-// a crossover between I-95 and the Turnpike also takes you off both for a few minutes.
 state.seenOn=false;state.offFixes=0;state.leftAtEnd=null;
 function leftHighway(){const t=trip(),me=meInfo(t);
  if(me&&!me.off){state.seenOn=true;state.offFixes=0;try{state.leftAtEnd=eta(t,state.dir,viewRoads(t),me,[]).miles;}catch(e){}return false;}
@@ -635,15 +590,11 @@ function leftHighway(){const t=trip(),me=meInfo(t);
   state.meMsg=arrived?'Location updates turned off: looks like you’ve reached the end of the route.':'Location updates turned off: looks like you’ve left the highway.';render();return true;}
  return false;}
 function setFollow(on){state.follow=on;state.seenOn=false;state.offFixes=0;state.leftAtEnd=null;store.set('follow',on?'1':'0');if(on){markActive();locateOnce();}else render();}
-// Auto-off: if the app hasn't been opened or touched for an hour, location updates switch themselves off.
-// Only a timestamp is kept, never a location.
 const IDLE_OFF_MS=3600e3;
 function markActive(){store.set('last-active',String(Date.now()));}
 function idleCheck(){const last=+store.get('last-active','0');
  if(state.follow&&last&&Date.now()-last>IDLE_OFF_MS){state.follow=false;store.set('follow','0');
   state.meMsg='Location updates turned off: the app wasn’t used for over an hour. Tick the box to turn them back on.';render();return true;}return false;}
-// One clean line per stop: the mile marker once, then what's left of the camera name
-// ('I-95 NB at MM 63.7' -> 'MM 63.7 · NB', 'Tpke MM 86 at Boynton Bch Blvd' -> 'MM 86 · Boynton Bch Blvd').
 function pickLabel(c,mi){
  let rest=c.desc.replace(/^(I-95|Tpke|Florida'?s Turnpike|SR-202( \/ Butler Blvd)?)\s*/i,'')
   .replace(/(@\s*)?\b(at\s+)?M[MP]\s*[\d.]+(-TPAS)?\b/i,'').replace(/^\s*(@|at)\s+/i,'').replace(/\s{2,}/g,' ').trim();
@@ -659,7 +610,6 @@ function renderMe(t,dir,me){const box=$('meCard');box.replaceChildren();
  const sel=el('select',{'aria-label':'Pick the mile marker or camera you are near'});sel.append(el('option',{value:'',text:'…or pick where you are'}));
  const pr=onRoadOf(t)?[onRoadOf(t)]:viewRoads(t); // spot picker: only your road once you've said which one
  const cams=pr.flatMap(r=>camsFor(t,r)).sort((a,b)=>{const pa=t.pos(a.road,a.lat,a.lon),pb=t.pos(b.road,b.lat,b.lon);return increasing(t,dir)?pa-pb:pb-pa;});
- // One list in driving order; with both roads showing, each line starts with its road (once).
  const seen=new Set(),many=pr.length>1;
  for(const c of cams){const mi=mmInfo(c);const k=c.road+'|'+(mi?Math.round(mi.mm):c.desc);if(seen.has(k))continue;seen.add(k);
   sel.append(el('option',{value:c.key,text:(many?ROADS[c.road].label+' · ':'')+pickLabel(c,mi)}));}
@@ -673,8 +623,6 @@ function renderMe(t,dir,me){const box=$('meCard');box.replaceChildren();
  if(state.meMsg)box.append(el('p',{class:'status',text:state.meMsg}));}
 
 /* ---------- Plan C: both highways closed (commute only) ---------- */
-// Shown only when I-95 and the Turnpike both have a closure or major delay in the same stretch ahead,
-// or when opened by hand. Drive times come from TomTom routing (same key), checked only while it's open.
 const PLANC={
  ends:{north:{q:'Gatlin Blvd & I-95, Port St. Lucie, FL',pos:[27.2830,-80.4200]},south:{q:'Gateway Blvd & I-95, Boynton Beach, FL',pos:[26.5560,-80.0710]}},
  routes:[
@@ -730,15 +678,12 @@ function renderPlanC(auto){const t=trip(),box=$('planC');
 function openPlanC(){state.planCOpen=true;renderPlanC();if(Date.now()-state.planCAt>300e3||!state.planCData||state.planCData.dir!==state.dir)loadPlanC();$('planC').scrollIntoView({behavior:'smooth',block:'start'});}
 
 /* ---------- 'I'm on' road + crossovers ---------- */
-// Minutes of local roads between a route end and the highway: 'end' gives per-road minutes;
-// 'on' means the end is only on that road and the other needs the next crossover.
 function endMin(t,idx,road){const s=t.stops[idx];if(!s)return 0;if(s.end)return s.end[road]||0;
  if(s.on&&s.on!==road){const nb=t.stops[idx===0?1:idx-1];return nb.sw||8;}return 0;}
 function onRoadOf(t){return t.parallel&&state.on!=='both'&&t.legs.some(l=>l.road===state.on)?state.on:null;}
 function viewRoads(t){return t.legs.map(l=>l.road);} // both bars always; 'On I-95/Turnpike' only tells the planner where you are
 function exitOn(stop,road){const m=(road==='I95'?/I-95 Exit (\d+)/:/Tpk Exit (\d+)/).exec(stop.ex||'');return m?'Exit '+m[1]:'';}
 function mePosOn(t,road){return state.me&&state.meOn?t.pos(road,state.me.lat,state.me.lon):null;}
-// Last place to switch roads before you reach this problem (and still ahead of you, if your spot is set).
 function crossoverBefore(t,dir,i){
  const inc=increasing(t,dir),mp=mePosOn(t,i.road);
  const tp=t.pos(i.road,i.tail[1],i.tail[0]),reach=inc?Math.min(tp,i.pos):Math.max(tp,i.pos);
@@ -756,8 +701,8 @@ function crossLine(t,dir,i){if(!t.parallel)return null;const other=t.legs.map(l=
  if(!x)return el('div',{class:'xover none',text:`↪ No crossover left before this one on ${ROADS[i.road].label}.`});
  const mi=milesToStop(t,i.road,x);
  return el('div',{class:'xover',text:`↪ Last place to switch before it: ${x.name} (${ROADS[i.road].label} ${exitOn(x,i.road)} → ${ROADS[other].label} ${exitOn(x,other)})`+(mi!=null?` · ${mi<10?mi.toFixed(1):Math.round(mi)} mi ahead`:'')+` · switching takes ${x.timed?'':'~'}${x.sw||8} min · ${beyondText(roadBeyond(t,dir,other,x),other)}`});}
-function renderOnRoad(t,dir,have,vAhead,R,extra){
- if(extra){const inc=increasing(t,dir);const real=vAhead.filter(i=>i.sev>=1).sort((a,b)=>inc?a.pos-b.pos:b.pos-a.pos);if(!real.length)return [];
+function nextTrouble(t,dir,vAhead,R){
+ {const inc=increasing(t,dir);const real=vAhead.filter(i=>i.sev>=1).sort((a,b)=>inc?a.pos-b.pos:b.pos-a.pos);if(!real.length)return [];
   const n=real[0];const near=nearestCam(t,R,n.head,travelDir(t,dir,R));const mm=near?mmOf(near.c):null;
   const what=(n.closed?'Road closed':CAT[n.cat]||'Problem')+(n.delayMin?`, ≈ ${n.delayMin} min`:'');
   const dist=n.rel&&n.rel.near>0.3?` · ${n.rel.near<10?n.rel.near.toFixed(1):Math.round(n.rel.near)} mi ahead`:'';
@@ -765,32 +710,11 @@ function renderOnRoad(t,dir,have,vAhead,R,extra){
   const x=crossoverBefore(t,dir,n);const other=t.legs.map(l=>l.road).find(r=>r!==R);
   if(!x)out.push(el('p',{class:'note warnnote',text:`No crossover left before it on ${ROADS[R].label}.`}));
   else{const mi=milesToStop(t,R,x);out.push(el('p',{class:'note',text:`↪ Last place to switch before it: ${x.name} (${ROADS[R].label} ${exitOn(x,R)} → ${ROADS[other].label} ${exitOn(x,other)})`+(mi!=null?` · ${mi<10?mi.toFixed(1):Math.round(mi)} mi ahead`:'')+` · switching takes ${x.timed?'':'~'}${x.sw||8} min`}));}
-  return out;}
- const box=$('summary');box.className='card summary';const other=t.legs.map(l=>l.road).find(r=>r!==R);
- if(!store.get('tt-key','')){box.replaceChildren(el('h2',{text:`Cameras ready for ${ROADS[R].label}`}),el('p',{text:'Add a free TomTom key in Settings to get delay alerts.'}));return;}
- if(state.incError&&!have){box.classList.add('warn');box.replaceChildren(el('h2',{text:'Delays unavailable'}),el('p',{text:state.incError}));return;}
- if(!have){box.replaceChildren(el('h2',{text:'Checking reported delays…'}));return;}
- const inc=increasing(t,dir);const real=vAhead.filter(i=>i.sev>=1).sort((a,b)=>inc?a.pos-b.pos:b.pos-a.pos);
- if(!real.length){box.classList.add('ok');const ob=roadBeyond(t,dir,other,{pos:inc?-1e9:1e9});
-  box.replaceChildren(el('h2',{text:`${ROADS[R].label} looks clear ahead`}),el('p',{class:'small',text:'No significant problems reported on your road in your direction.'+(ob.n?` (${ROADS[other].label} has ${ob.n} problem${ob.n>1?'s':''}, ≈ ${ob.delay} min.)`:'')}));return;}
- const n=real[0];const worst=real.reduce((m,i)=>Math.max(m,i.sev),0);box.classList.add(worst===2?'bad':'warn');
- const what=(n.closed?'Road closed':CAT[n.cat]||'Problem')+(n.delayMin?`, ≈ ${n.delayMin} min`:'');const near=nearestCam(t,R,n.head,travelDir(t,dir,R));const mm=near?mmOf(near.c):null;
- const dist=n.rel&&n.rel.near>0.3?` · ${n.rel.near<10?n.rel.near.toFixed(1):Math.round(n.rel.near)} mi ahead`:'';
- const h=[el('h2',{text:`Next trouble on ${ROADS[R].label}: ${what}`}),el('p',{text:`${mm!=null?'Near MM '+Math.round(mm):near?'Near '+near.c.desc:''}${dist}${n.ageMin!=null?` · started ${ago(n.ageMin)}`:''}`})];
- const x=crossoverBefore(t,dir,n);
- if(!x)h.push(el('p',{class:'note warnnote',text:`No crossover left before it. You will have to go through this one on ${ROADS[R].label}.`}));
- else{const mine=roadBeyond(t,dir,R,x),theirs=roadBeyond(t,dir,other,x);const cost=theirs.delay+theirs.closures*20+(x.sw||8),stay=mine.delay+mine.closures*20;
-  const mi=milesToStop(t,R,x);
-  h.push(el('p',{class:'note',text:`↪ Last place to switch: ${x.name}: take ${ROADS[R].label} ${exitOn(x,R)}, cross to ${ROADS[other].label} ${exitOn(x,other)}`+(mi!=null?` (${mi<10?mi.toFixed(1):Math.round(mi)} mi ahead)`:'')+'.'}),
-   el('p',{text:stay>=cost+swMin()?`Switching looks worth it: ${ROADS[R].label} past there ≈ ${stay} min of delay vs ${ROADS[other].label} ≈ ${theirs.delay} min + ${x.timed?'':'about '}${x.sw||8} min to cross over${x.timed?' (timed)':' (estimate)'}.`:`Probably not worth switching: ${beyondText(theirs,other)}, and crossing over takes ${x.timed?'':'about '}${x.sw||8} min${x.timed?' (timed)':' (estimate)'}.`}));}
- if(real.length>1)h.push(el('p',{class:'small',text:`${real.length-1} more problem${real.length>2?'s':''} further along ${ROADS[R].label}. See the cards below.`}));
- box.replaceChildren(...h);}
+  return out;}}
 
 /* ---------- ETA: miles left at highway speed + reported delays still ahead ---------- */
 const SPEED={I95:65,TPK:68,JTB:55};
 /* ---------- 'By the time you get there': project each delay to when you'd reach it ---------- */
-// Uses how fast the delay has been changing over recent checks (needs two readings at least 4 min apart)
-// and how long until you reach the back of it at highway speed (from your spot, or from the start).
 function reachMiles(t,dir,i){if(i.rel)return i.rel.near;
  const inc=increasing(t,dir),pts=[i.head,i.tail].map(p=>alongMi(t,i.road,p[0],p[1])).filter(Boolean);if(!pts.length)return null;
  const total=t.parallel?legMiles(t,i.road):t.legs.reduce((a,l)=>a+legMiles(t,l.road),0);
@@ -814,12 +738,9 @@ function eta(t,dir,useRoads,me,incs){
   if(i.dir&&i.dir!==travelDir(t,dir,i.road))continue;
   if(i.rel&&i.rel.far<-0.3)continue; // already behind you
   const d=i.proj!=null?i.proj:i.delayMin;if(d>i.delayMin)grew=true;delayMin+=d;if(i.closed)closures++;}
- // an end that is only on one road (Gateway, on I-95): the other road needs the Boynton Beach Blvd crossover there
  let side=0;if(t.parallel&&useRoads.length===1){const L=t.stops.length-1;
   for(const e of [0,L]){const isStart=inc?e===0:e===L;if(isStart&&meOn)continue;side+=endMin(t,e,useRoads[0]);}}
  return {miles,driveMin,delayMin,closures,grew,side,total:driveMin+delayMin+side,fromStart:!meOn};}
- // Split route for the commute: Turnpike between home and Jupiter, I-95 between Jupiter and Gateway
-// (the usual way to use the Turnpike: the shortest crossover, and no Boynton detour at the work end).
 function etaSplit(t,dir,me,incs,J){
  const inc=increasing(t,dir),meOn=!!(me&&!me.off),L=t.stops.length-1;
  const stopMi=r=>{const cs=camsFor(t,r);if(!cs.length)return null;const c=cs.reduce((a,b)=>Math.abs(b.lat-J.pos)<Math.abs(a.lat-J.pos)?b:a);const a=alongMi(t,r,c.lon,c.lat);return a?a.mi:null;};
@@ -832,11 +753,11 @@ function etaSplit(t,dir,me,incs,J){
   if(i.dir&&i.dir!==travelDir(t,dir,i.road))continue;if(i.rel&&i.rel.far<-0.3)continue;
   const d=i.proj!=null?i.proj:i.delayMin;if(d>i.delayMin)grew=true;delayMin+=d;if(i.closed)closures++;}
  const mI=meOn?(me.by.I95||{}).mi:null,crossAhead=!meOn||mI==null||(inc?mI<jI:mI>jI);
- // stops run south→north: index 0 = Gateway (work, I-95 side), L = home (Turnpike side)
  const homeIsStart=!inc;
  const side=(crossAhead?(J.sw||8):0)+(homeIsStart&&meOn?0:endMin(t,L,'TPK'))+(!homeIsStart&&meOn?0:endMin(t,0,'I95'));
  return {miles,driveMin,delayMin,closures,grew,side,total:driveMin+delayMin+side,fromStart:!meOn,J};}
 const hm=m=>{m=Math.round(m);return m<60?`${m} min`:`${Math.floor(m/60)} h ${String(m%60).padStart(2,'0')} min`;};
+const hhmm=d=>new Date(d).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}); // 5:31 PM
 const clock=m=>new Date(Date.now()+m*60000).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
 function etaBlock(t,dir,me,incs,have){
  const dest=(increasing(t,dir)?t.stops[t.stops.length-1]:t.stops[0]).name;
@@ -871,7 +792,6 @@ const ago=m=>m==null?'':m<1?'just now':m<60?`${m} min ago`:`${Math.floor(m/60)} 
 
 function render(){
  const t=trip(),dir=state.dir;
- // trip + direction buttons
  $('tripSeg').replaceChildren(...Object.values(TRIPS).map(x=>el('button',{type:'button','aria-pressed':String(x.id===t.id),text:x.title,onclick:()=>{if(state.trip!==x.id){state.trip=x.id;store.set('trip',x.id);state.incidents=null;render();fetchIncidents();}}})));
  $('dirSeg').replaceChildren(...['go','back'].map(d=>el('button',{type:'button','aria-pressed':String(d===dir),text:d==='go'?t.go:t.back,onclick:()=>{state.dir=d;store.set('dir',d);render();}})));
  $('routeLine').textContent=t.route;
@@ -879,7 +799,7 @@ function render(){
  updateMeta();
 
  const roads=t.legs.map(l=>l.road);
- const onRoad=onRoadOf(t),vis=r=>true;
+ const onRoad=onRoadOf(t);
  $('onSeg').classList.toggle('hidden',!t.parallel);
  if(t.parallel)$('onSeg').replaceChildren(el('span',{class:'onlbl',text:'I\'m on:'}),...roads.map(r=>el('button',{type:'button','aria-pressed':String(onRoad===r),text:ROADS[r].label,
   onclick:()=>{const v=state.on===r?'both':r;state.on=v;store.set('on',v);if(v!=='both'){state.road=r;store.set('road',r);}render();}})),
@@ -909,34 +829,28 @@ function render(){
  for(const i of incs)project(t,dir,i);
  const passed=ahead.filter(behindMe);const aheadNow=ahead.filter(i=>!behindMe(i));
  state.aheadAll=aheadNow;
- const vAhead=aheadNow.filter(i=>vis(i.road)),vPassed=passed.filter(i=>vis(i.road)),vMaybe=maybe.filter(i=>vis(i.road)),vOther=other.filter(i=>vis(i.road));
+ const vAhead=aheadNow,vPassed=passed,vMaybe=maybe,vOther=other;
  renderMe(t,dir,me);
  const order=sectionOrder(t,dir);
  const meSec=meOn?me.sec:null,isPast=s=>meSec!=null&&(increasing(t,dir)?s<meSec:s>meSec);
- // section severity per road
  const sev={};for(const r of roads){sev[r]=Array(t.stops.length-1).fill(have?0:-1);}
  for(const i of aheadNow){sev[i.road][i.sec]=Math.max(sev[i.road][i.sec],i.sev);}
- // minutes of reported delay per block (closures have no number from TomTom, so they show ✕)
  const dly={},cls={};for(const r of roads){dly[r]=Array(t.stops.length-1).fill(0);cls[r]=Array(t.stops.length-1).fill(0);}
  for(const i of aheadNow){dly[i.road][i.sec]+=i.delayMin;if(i.closed)cls[i.road][i.sec]++;}
 
  renderSummary(t,dir,have,aheadNow,sev,roads,onRoad,s=>isPast(s)||s===meSec);
- if(onRoad&&have&&store.get('tt-key',''))for(const n of renderOnRoad(t,dir,have,vAhead.filter(i=>i.road===onRoad),onRoad,true))$('summary').append(n);
+ if(onRoad&&have&&store.get('tt-key',''))for(const n of nextTrouble(t,dir,vAhead.filter(i=>i.road===onRoad),onRoad))$('summary').append(n);
  $('summary').prepend(etaBlock(t,dir,me,incs,have));
  {const nuke=have&&bothClosed(t,dir,aheadNow);const was=state.planCAuto;state.planCAuto=nuke;
   if(nuke&&(!was||Date.now()-state.planCAt>300e3||!state.planCData||state.planCData.dir!==dir))loadPlanC();
   if(t.parallel&&!nuke)$('summary').append(el('div',{class:'actions'},el('button',{type:'button',class:'quiet',text:'Backup routes if both highways close',onclick:openPlanC})));
   renderPlanC();}
- // strip
- // Roadwork banner. With 'I'm on' picked: work zones ahead on that road, your direction.
- // With nothing picked (e.g. checking in the morning): both roads, both directions, so tonight's scheduled closures show too.
  if(t.parallel){const wb=$('workBanner'),R=onRoadOf(t);
   const work=R?incs.filter(i=>i.flRoadwork&&i.road===R&&mine(i)&&!behindMe(i)):incs.filter(i=>i.flRoadwork);
   if(!work.length)wb.classList.add('hidden');
   else{const tm=ms=>{const d=new Date(ms),now=new Date(),tmr=new Date(now.getTime()+864e5);
-     const hh=d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+     const hh=hhmm(d);
      return d.toDateString()===now.toDateString()?`today ${hh}`:d.toDateString()===tmr.toDateString()?`tomorrow ${hh}`:d.toLocaleDateString([],{month:'short',day:'numeric'})+' '+hh;};
-   // hours FDOT writes in the text, e.g. "from 9:00 PM to 5:00 AM" / "9 PM - 5 AM"
    const T='(\\d{1,2}(?::\\d{2})?\\s*[ap]\\.?\\s?m\\.?)',win=d=>{const m=new RegExp(T+'\\s*(?:to|until|thru|through|-|–)\\s*'+T,'i').exec(d);const f=x=>x.replace(/\s+/g,' ').replace(/\.$/,'').toUpperCase();return m?`${f(m[1])}–${f(m[2])}`:'';};
    const ordered=[...work].sort((a,b)=>(a.road>b.road?1:a.road<b.road?-1:0)||b.pos-a.pos);
    const way=i=>{if(!i.dir)return '';const g=travelDir(t,'go',i.road),h=travelDir(t,'back',i.road);return i.dir===g?' (way to work)':i.dir===h?' (way home)':'';};
@@ -952,12 +866,9 @@ function render(){
       ` — ${d}`,el('span',{class:'when',text:' ('+[i.flSched?'':`listed since ${i.ageMin!=null?tm(Date.now()-i.ageMin*60000):'?'}`,isFinite(i.lastRep)?`FDOT updated ${ago(Math.round((Date.now()-i.lastRep)/60000))}`:''].filter(Boolean).join(', ')+')'}));}));
    wb.classList.remove('hidden');}}
  const strip=$('strip');strip.replaceChildren();
- // block widths: the stretch past the last crossover at an end that is only on one road (Boynton Beach Blvd → Gateway end)
- // is never driven on the highway, so it's a thin sliver instead of a full block
  const secW=i=>{const a=t.stops[i],b=t.stops[i+1];return t.parallel&&(a.on||b.on)?0.25:1;};
  const wTot=order.reduce((x,i)=>x+secW(i),0),pctAt=k=>order.slice(0,k).reduce((x,i)=>x+secW(i),0)/wTot*100;
  for(const r of roads){
-  if(!vis(r))continue;
   if(!t.parallel&&r!=='I95')continue; // series trip: one combined row
   const row=el('div',{class:'striprow'},el('span',{class:'lbl',text:t.parallel?ROADS[r].label:'Route'}));
   const cells=el('div',{class:'cells'});
@@ -970,7 +881,6 @@ function render(){
   }
   row.append(cells);strip.append(row);
  }
- // position bar: where you are between the blocks, plus ticks for problems still ahead
  if(meOn){
   const n=order.length;
   const frac=(road,lat,lon)=>{const p=t.pos(road,lat,lon),i=sectionIndex(t,p),a=t.stops[i].pos,b=t.stops[i+1].pos;
@@ -978,7 +888,6 @@ function render(){
   const mePct=frac(me.road,state.me.lat,state.me.lon);
   const track=el('div',{class:'track',role:'img','aria-label':`You are about ${Math.round(mePct)}% of the way along this route`});
   track.append(el('div',{class:'fill',style:`width:${mePct}%`}));
-  // a tick per problem ahead; under it: how far it is from you (to the back of the backup) and its delay
   const ticks=vAhead.filter(i=>i.sev>=1).map(i=>({i,pc:frac(i.road,i.head[1],i.head[0])})).sort((a,b)=>a.pc-b.pc);
   const clusters=[];
   for(const tk of ticks){track.append(el('div',{class:'tick s'+tk.i.sev,style:`left:${tk.pc}%`,title:CAT[tk.i.cat]||'Problem'}));
@@ -995,19 +904,15 @@ function render(){
   strip.append(el('div',{class:'striprow trackrow'},el('span',{class:'lbl',text:'You'}),track));
   strip.querySelectorAll('.cells').forEach(c=>c.append(el('div',{class:'youline',style:`left:${mePct}%`})));
  }
- // labels under each break: which crossover (commute) or town (trip) that line is
  {const n=order.length,inc=increasing(t,dir),labs=el('div',{class:'breaks'+(n>(t.parallel?6:7)?' two':'')+(t.parallel?' xt':'')});
-  // commute: each crossover shows how long switching roads takes there (green = timed on a real drive, grey ~ = estimate)
   for(let k=1;k<n;k++){const st=t.stops[inc?k:n-k];const xt=t.parallel&&!st.on?el('small',{class:st.timed?'timed':'',text:`${st.timed?'':'~'}${st.sw||8} min`}):null;
    const sp=el('span',{title:st.name+(st.ex?' · '+st.ex:'')+(xt?` · switching roads takes ${st.timed?'':'about '}${st.sw||8} min${st.timed?' (timed)':' (estimate)'}`:'')},st.short||st.name,xt);
-   sp.style.left=pctAt(k)+'%';if(pctAt(k)>90)sp.classList.add('last');else if(pctAt(k)<10)sp.classList.add('first');if(n>(t.parallel?6:7)&&!(k%2))sp.classList.add('low');
+   sp.style.left=pctAt(k)+'%';if(pctAt(k)>94)sp.classList.add('last');else if(pctAt(k)<6)sp.classList.add('first');if(n>(t.parallel?6:7)&&!(k%2))sp.classList.add('low');
    labs.append(el('i',{class:'tickmark',style:`left:${pctAt(k)}%`}),sp);}
   strip.prepend(el('div',{class:'striprow breakrow'},el('span',{class:'lbl'}),labs)); // above the blocks, so the You bar can't push it down
   const a0=t.stops[inc?0:n],a1=t.stops[inc?n:0];
   strip.append(el('div',{class:'stops'},el('span',{text:'Start: '+a0.name}),el('span',{text:'→'}),el('span',{text:'End: '+a1.name})));}
- $('tripNotes').replaceChildren(); // notes removed by request: the bars say it
 
- // incidents
  const list=$('incList');list.replaceChildren();
  $('incTitle').textContent=`Reported problems · ${DIRWORD[travelDir(t,dir,roads[0])]}`;
  if(!key){list.append(el('p',{class:'small',text:'Add a free TomTom key in Settings (⚙) to see crashes, closures and slowdowns here, each with the closest camera. Cameras below work without it.'}));}
@@ -1015,10 +920,8 @@ function render(){
  else if(!have){list.append(el('p',{class:'small',text:'Loading reported delays…'}));}
  else{
   const sorted=vAhead.slice().sort((a,b)=>increasing(t,dir)?a.pos-b.pos:b.pos-a.pos);
-  // Several reports at the same spot (same road, direction and closest camera) become one card.
   const groups=new Map();
   const gkey=i=>{const nc=nearestCam(t,i.road,i.head,travelDir(t,dir,i.road));return `${i.road}|${i.dir}|${nc?nc.c.key:i.pos.toFixed(2)}`;};
-  // An FL511 report that sits inside a TomTom backup on the same road and side joins that card.
   const inside=f=>sorted.find(x=>x.src!=='fl511'&&x.road===f.road&&(!x.dir||!f.dir||x.dir===f.dir)&&(()=>{const a=t.pos(x.road,x.tail[1],x.tail[0]),c=x.pos;return f.pos>=Math.min(a,c)-0.01&&f.pos<=Math.max(a,c)+0.01;})());
   for(const i of sorted){const host=i.src==='fl511'?inside(i):null;const k=gkey(host||i);
    if(!groups.has(k))groups.set(k,[]);groups.get(k).push(i);}
@@ -1069,14 +972,13 @@ function incCard(t,dir,i,otherSide){
  if(i.desc.length)facts.push(i.desc.join('; '));
  if(i.delayMin>0)facts.push(`≈ ${i.delayMin} min delay`);
  if(i.lenMi>=0.2)facts.push(`backup ≈ ${i.lenMi.toFixed(1)} mi`);
- const clk=ms=>new Date(ms).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})+(Date.now()-ms>20*3600e3?' '+new Date(ms).toLocaleDateString([],{month:'short',day:'numeric'}):'');
+ const clk=ms=>hhmm(ms)+(Date.now()-ms>20*3600e3?' '+new Date(ms).toLocaleDateString([],{month:'short',day:'numeric'}):'');
  if(i.src==='fl511'){ // FDOT reports: when it was reported, and when the traffic center last touched it (fresh = someone's watching it)
   if(i.ageMin!=null)facts.push(i.ageMin<0?`scheduled to start ${clk(Date.now()-i.ageMin*60000)}`:`reported ${clk(Date.now()-i.ageMin*60000)} (${ago(i.ageMin)})`);
   if(isFinite(i.lastRep))facts.push(`FDOT updated ${ago(Math.round((Date.now()-i.lastRep)/60000))}`);}
  else{if(i.ageMin!=null)facts.push(`started ${ago(i.ageMin)}`);
   if(isFinite(i.lastRep))facts.push(`last report ${ago(Math.round((Date.now()-i.lastRep)/60000))}`);}
  card.append(el('div',{class:'facts',text:facts.join(' · ')}));
- // an older FDOT report with no TomTom slowdown at the same spot: say so, so you can judge it
  if(i.src==='fl511'&&!otherSide&&(i.ageMin||0)>=60&&!i.delayMin&&!(i.alsoHere||[]).some(x=>x.src!=='fl511'&&x.delayMin>0))
   card.append(el('div',{class:'facts',style:'margin-top:4px;color:#ffd479',text:'TomTom shows no slowdown here right now.'}));
  if(i.proj!=null&&!otherSide)card.append(el('div',{class:'proj'+(i.proj>i.delayMin?' up':''),text:`⏱ By the time you get there (≈ ${i.reachMin} min away): ≈ ${i.proj} min delay`+(i.proj>i.delayMin?', and growing':', easing')}));
@@ -1107,14 +1009,12 @@ function renderSummary(t,dir,have,ahead,sev,roads,onRoad,locked){
    el('p',{class:'small',text:'Tap a red or yellow block, or check the cameras on each card below.'}));
   return;
  }
- // parallel (commute): per section scores and a simple plan
  const sc={};for(const r of roads){sc[r]=Array(t.stops.length-1).fill(0);}
  for(const i of ahead)sc[i.road][i.sec]+=i.score;
  const tot=r=>sc[r].reduce((a,b)=>a+b,0);
  const last=t.stops.length-1,endsOn=r=>endMin(t,0,r)+endMin(t,last,r);
  const totE=r=>tot(r)+endsOn(r);
  const [A,B]=roads;const bestRoad=totE(A)<=totE(B)?A:B,otherRoad=bestRoad===A?B:A;
- // dynamic program over sections in travel order, with a time penalty for crossing over at a stop
  const sw=(prevIdx,curIdx)=>{const stop=t.stops[Math.max(prevIdx,curIdx)];return stop.sw||8;};
  let cost={},path={};
  order.forEach((s,k)=>{const nc={},np={};for(const r of roads){if(onRoad&&r!==onRoad&&(k===0||locked(s))){nc[r]=Infinity;np[r]=[r];continue;} // you're on onRoad until the next crossover ahead of you
@@ -1198,10 +1098,10 @@ function refreshImages(){state.imgStamp=Date.now();
   const r=im.getBoundingClientRect();if(r.bottom<-200||r.top>innerHeight+600)return; // only what's on or near screen
   const pre=new Image();pre.onload=()=>{im.src=pre.src;};pre.src=imgUrl(c);});
  updateMeta();}
-function updateMeta(){const parts=[];if(state.incAt&&store.get('tt-key',''))parts.push('Delays '+new Date(state.incAt).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}));
- if(state.flow&&state.flow.at&&store.get('tt-key',''))parts.push('Speeds '+new Date(state.flow.at).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})+(state.flow.err?' (partial)':''));
- if(state.fl&&state.fl.at)parts.push('FL511 '+new Date(state.fl.at).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})+(state.fl.stale||state.fl.err?' (stale)':''));
- parts.push('Images '+new Date(state.imgStamp).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}));$('updatedLine').textContent=parts.join(' · ');}
+function updateMeta(){const parts=[];if(state.incAt&&store.get('tt-key',''))parts.push('Delays '+hhmm(state.incAt));
+ if(state.flow&&state.flow.at&&store.get('tt-key',''))parts.push('Speeds '+hhmm(state.flow.at)+(state.flow.err?' (partial)':''));
+ if(state.fl&&state.fl.at)parts.push('FL511 '+hhmm(state.fl.at)+(state.fl.stale||state.fl.err?' (stale)':''));
+ parts.push('Images '+hhmm(state.imgStamp));$('updatedLine').textContent=parts.join(' · ');}
 
 /* ---------- dialogs ---------- */
 let dlgCam=null;
@@ -1232,11 +1132,11 @@ $('myWay').onchange=e=>{store.set('myway',e.target.checked?'1':'0');render();};
 $('showOffline').onchange=()=>render();
 $('refreshBtn').onclick=()=>{refreshImages();fetchIncidents();};
 $('stripRefresh').onclick=async()=>{const b=$('stripRefresh');if(b.disabled)return;b.disabled=true;b.textContent='Refreshing…';
- try{refreshImages();await fetchIncidents();}finally{b.textContent='✓ '+new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+ try{refreshImages();await fetchIncidents();}finally{b.textContent='✓ '+hhmm(Date.now());
   setTimeout(()=>{b.textContent='↻ Refresh';b.disabled=false;},2500);}};
 
 /* ---------- morning view: clock, and a full reload every 6 h to pick up app updates ---------- */
-if(KIOSK){const tick=()=>{$('kclock').textContent=new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});};tick();setInterval(tick,15e3);
+if(KIOSK){const tick=()=>{$('kclock').textContent=hhmm(Date.now());};tick();setInterval(tick,15e3);
  setTimeout(()=>location.reload(),6*3600e3);}
 
 /* ---------- timers: only while the app is on screen ---------- */
@@ -1244,7 +1144,6 @@ setInterval(()=>{if(document.visibilityState==='visible')refreshImages();},90_00
 setInterval(()=>{if(state.follow&&document.visibilityState==='visible'&&!idleCheck())locateOnce(true);},60_000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){if(!idleCheck()&&state.follow)locateOnce(true);markActive();}});
 for(const ev of ['pointerdown','keydown','scroll'])addEventListener(ev,()=>{const l=+store.get('last-active','0');if(Date.now()-l>30e3)markActive();},{passive:true});
-// delays: every 2 min on a phone; every 5 min on the always-on wall screen, to stay well inside TomTom's free daily limit
 const INC_EVERY=KIOSK?300_000:120_000;
 setInterval(()=>{if(document.visibilityState==='visible'&&store.get('auto-inc','1')==='1')fetchIncidents();},INC_EVERY);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&Date.now()-state.incAt>120_000){refreshImages();fetchIncidents();}});

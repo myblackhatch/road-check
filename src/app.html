@@ -142,7 +142,7 @@ footer{color:var(--muted);font-size:12px;padding:16px 0 40px;border-top:1px soli
 /* ---- morning view (?view=morning) ---- */
 .kiosk body{font-size:20px}
 .kiosk .shell{width:min(1600px,calc(100% - 40px))}
-.kiosk #refreshBtn,.kiosk #stripRefresh,.kiosk #settingsBtn,.kiosk #tripSeg,.kiosk #dirSeg,.kiosk #onSeg,.kiosk #meCard,.kiosk #incCard,.kiosk #camsCard,.kiosk footer,.kiosk #tripNotes,.kiosk .actions button.quiet,.kiosk .summary .small{display:none!important}
+.kiosk #refreshBtn,.kiosk #stripRefresh,.kiosk #settingsBtn,.kiosk #tripSeg,.kiosk #dirSeg,.kiosk #onSeg,.kiosk #meCard,.kiosk #incCard,.kiosk #camsCard,.kiosk footer,.kiosk .actions button.quiet,.kiosk .summary .small{display:none!important}
 .kiosk .kclock{display:block;font-size:34px;font-weight:800;color:#a7efff;font-variant-numeric:tabular-nums}
 .kiosk .brand{font-size:26px}.kiosk #routeLine{font-size:22px;color:#fff;font-weight:700}.kiosk #updatedLine{font-size:16px}
 .kiosk main{display:grid;grid-template-columns:3fr 2fr;gap:20px;align-items:start}
@@ -184,7 +184,6 @@ footer{color:var(--muted);font-size:12px;padding:16px 0 40px;border-top:1px soli
   <details id="workBanner" class="workbanner hidden"></details>
   <div class="strip" id="strip"></div>
   <div class="legend"><span><i style="background:#2f8f68"></i>Clear</span><span><i style="background:#c79a2a"></i>Slow / incident</span><span><i style="background:#d4473f"></i>Major / closed</span><span><i style="background:#33415a"></i>No delay data</span><span>Numbers = minutes of delay · ✕ = closed</span></div>
-  <div id="tripNotes"></div>
  </section>
  <section class="card summary" id="summary" aria-live="polite"><h2>Checking the road…</h2></section>
 
@@ -252,7 +251,7 @@ footer{color:var(--muted);font-size:12px;padding:16px 0 40px;border-top:1px soli
 
 <script>
 'use strict';
-const APP_VERSION='4.50';
+const APP_VERSION='4.51';
 // [road, FDOT id, description, direction, lat, lon, image channel] — backup copy of FDOT's FL511 camera layer.
 const BAKED=__CAMERAS__;
 const BAKED_DATE='Nov 24, 2026';
@@ -261,6 +260,7 @@ const IMG_OK=/^https:\/\/(images-dis|snapshots)\.divas\.cloud\//;
 
 // Only suggest switching highways when it saves at least this many minutes (Settings; default 10, set on this device).
 const swMin=()=>{const v=parseInt(store.get('switch-min','10'),10);return v>0?v:10;};
+// ==================== Roads, trips and crossovers ====================
 const ROADS={
  I95:{label:'I-95',where:"HIGHWAY='I-95' AND LATITUDE BETWEEN 26.4 AND 30.3",axis:'lat',aliases:['I95']},
  TPK:{label:'Turnpike',where:"HIGHWAY='Floridas Turnpike' AND LATITUDE BETWEEN 26.4 AND 27.5",axis:'lat',aliases:['FL91','SR91','TPKE','FLTPKE','TURNPIKE','FLORIDASTURNPIKE']},
@@ -286,10 +286,7 @@ const TRIPS={
    {pos:27.152,name:'Martin Hwy',short:'Martin',ex:'I-95 Exit 110 · Tpk Exit 133',sw:10},
    {pos:27.21,name:'Becker Rd',short:'Becker',ex:'I-95 Exit 114 · Tpk Exit 138',sw:6},
    {pos:27.285,name:'Gatlin / PSL',short:'Gatlin',ex:'I-95 Exit 118 · Tpk Exit 142',end:{I95:13,TPK:2}} // minutes of local roads from each highway's exit to home (estimate)
-  ],
-  notes:['Turnpike has no exits for about 17 miles between Martin Hwy (Exit 133) and Jupiter (Exit 116). Southbound, Martin Hwy is your last chance to switch to I-95.',
-         'From Gateway, the Turnpike is via Boynton Beach Blvd: I-95 south one exit (Exit 57), then about 6 miles west to Turnpike Exit 86. Northbound entrance is a left turn. Timed at 21 min in Friday rush hour.',
-         'Minutes under each crossover = time to switch highways there. Green = timed on a real drive; grey ~ = estimate.']},
+  ],},
  jax:{id:'jax',title:'Jacksonville',route:'PSL → I-95 → JTB (Exit 344) → Jax Beaches',go:'↑ To Jax Beaches',back:'↓ Back home',goIncreasing:true,parallel:false,
   legs:[{road:'I95',min:27.22,max:30.2515},{road:'JTB',min:-81.592,max:-81.42}],
   pos:(road,lat,lon)=>road==='JTB'?30.2515+Math.max(0,lon-JTB_LON0):lat,
@@ -299,14 +296,14 @@ const TRIPS={
    {pos:29.013,name:'New Smyrna',short:'NSB',ex:'MM 249'},{pos:29.262,name:'Daytona / Ormond',short:'Daytona',ex:'MM 268'},{pos:29.555,name:'Palm Coast',short:'Palm Cst',ex:'MM 289'},
    {pos:29.925,name:'St. Augustine',short:'St Aug',ex:'MM 318'},{pos:30.17,name:'I-295',short:'I-295',ex:'MM 337'},{pos:30.2515,name:'JTB exit',short:'JTB',ex:'Exit 344'},
    {pos:30.43,name:'Jax Beaches',short:'Beach',ex:'JTB at the Intracoastal'}
-  ],
-  notes:['The Jacksonville route has one road, so there is no road-by-road suggestion. Use the problem cards and cameras to judge how bad a slowdown is before you leave.']}
+  ],}
 };
 const CAT={0:'Incident',1:'Crash',2:'Fog',3:'Dangerous conditions',4:'Rain',5:'Ice',6:'Slow traffic',7:'Lane closed',8:'Road closed',9:'Road work',10:'Wind',11:'Flooding',14:'Broken-down vehicle'};
 const MAG={0:'',1:'Minor',2:'Moderate',3:'Major',4:''};
 const DIRWORD={N:'northbound',S:'southbound',E:'eastbound',W:'westbound'};
 
 const $=id=>document.getElementById(id);
+// ==================== Saved settings (this device only) and app state ====================
 const store={get(k,d){try{const v=localStorage.getItem(k);return v===null?d:v}catch(e){return d}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
 
 const state={on:store.get('on','both'),trip:store.get('trip','commute'),dir:store.get('dir','go'),road:store.get('road','I95'),
@@ -413,6 +410,7 @@ async function loadCams(force){
 
 /* ---------- incidents (TomTom) ---------- */
 const TT_FIELDS='{incidents{type,geometry{type,coordinates},properties{id,iconCategory,magnitudeOfDelay,events{description,code,iconCategory},startTime,endTime,from,to,length,delay,roadNumbers,probabilityOfOccurrence,lastReportTime}}}';
+// ==================== Data: TomTom incidents, Florida 511 relay, live speeds ====================
 function tiles(t){ // small boxes hugging the route, each well under TomTom's 10,000 km² limit
  const pts=t.legs.flatMap(l=>camsFor(t,l.road).map(c=>({p:t.pos(l.road,c.lat,c.lon),lat:c.lat,lon:c.lon}))).sort((a,b)=>a.p-b.p);
  const out=[];let cur=null;const pad=0.03;
@@ -502,6 +500,7 @@ async function fetchIncidents(){
 }
 
 const ROAD_RX={I95:/I-?\s?95\b/i,TPK:/turnpike|tpke|\b(FL|SR)-?\s?91\b/i,JTB:/\b(FL|SR)-?\s?202\b|butler|JTB/i};
+// ==================== Turning a report into a problem: road, side, severity ====================
 function analyze(raw,t){
  const p=raw.properties||{},g=raw.geometry||{};
  let coords=g.type==='Point'?[g.coordinates]:(g.coordinates||[]);
@@ -590,6 +589,7 @@ function nearestCam(t,road,pt,want){
 state.me=null;state.meMsg='';state.lineCache={};
 // Distances run along a smoothed centerline: cameras alternate between the two sides of the road,
 // so measuring camera-to-camera would zigzag and overstate miles. Points are averaged in ~4 km bins.
+// ==================== Mileage along each highway ====================
 function milesLine(t,road){const k=t.id+'|'+road+'|'+state.cams.length;if(state.lineCache[k])return state.lineCache[k];
  const bins=new Map();
  for(const c of camsFor(t,road)){const b=Math.floor(t.pos(road,c.lat,c.lon)/0.04);const v=bins.get(b)||[0,0,0];v[0]+=c.lon;v[1]+=c.lat;v[2]++;bins.set(b,v);}
@@ -613,6 +613,7 @@ function relTo(t,dir,i,me){const sg=increasing(t,dir)?1:-1;const meMi=t.parallel
  const rh=(h.mi-meMi)*sg,rt=(tl.mi-meMi)*sg;return {near:Math.min(rh,rt),far:Math.max(rh,rt)};}
 // 'Keep my spot updated': only the on/off choice is saved, never the location itself.
 state.follow=store.get('follow','0')==='1';let locating=false;
+// ==================== Your location (only when you ask; kept in memory, never saved or sent) ====================
 function locateOnce(quiet){
  if(!('geolocation' in navigator)){state.meMsg='This browser can’t share location. Pick a spot from the list instead.';render();return;}
  if(locating)return;locating=true;
@@ -756,8 +757,9 @@ function crossLine(t,dir,i){if(!t.parallel)return null;const other=t.legs.map(l=
  if(!x)return el('div',{class:'xover none',text:`↪ No crossover left before this one on ${ROADS[i.road].label}.`});
  const mi=milesToStop(t,i.road,x);
  return el('div',{class:'xover',text:`↪ Last place to switch before it: ${x.name} (${ROADS[i.road].label} ${exitOn(x,i.road)} → ${ROADS[other].label} ${exitOn(x,other)})`+(mi!=null?` · ${mi<10?mi.toFixed(1):Math.round(mi)} mi ahead`:'')+` · switching takes ${x.timed?'':'~'}${x.sw||8} min · ${beyondText(roadBeyond(t,dir,other,x),other)}`});}
-function renderOnRoad(t,dir,have,vAhead,R,extra){
- if(extra){const inc=increasing(t,dir);const real=vAhead.filter(i=>i.sev>=1).sort((a,b)=>inc?a.pos-b.pos:b.pos-a.pos);if(!real.length)return [];
+// "Next trouble on your road" lines shown under the plan when 'I'm on' is set
+function nextTrouble(t,dir,vAhead,R){
+ {const inc=increasing(t,dir);const real=vAhead.filter(i=>i.sev>=1).sort((a,b)=>inc?a.pos-b.pos:b.pos-a.pos);if(!real.length)return [];
   const n=real[0];const near=nearestCam(t,R,n.head,travelDir(t,dir,R));const mm=near?mmOf(near.c):null;
   const what=(n.closed?'Road closed':CAT[n.cat]||'Problem')+(n.delayMin?`, ≈ ${n.delayMin} min`:'');
   const dist=n.rel&&n.rel.near>0.3?` · ${n.rel.near<10?n.rel.near.toFixed(1):Math.round(n.rel.near)} mi ahead`:'';
@@ -765,26 +767,7 @@ function renderOnRoad(t,dir,have,vAhead,R,extra){
   const x=crossoverBefore(t,dir,n);const other=t.legs.map(l=>l.road).find(r=>r!==R);
   if(!x)out.push(el('p',{class:'note warnnote',text:`No crossover left before it on ${ROADS[R].label}.`}));
   else{const mi=milesToStop(t,R,x);out.push(el('p',{class:'note',text:`↪ Last place to switch before it: ${x.name} (${ROADS[R].label} ${exitOn(x,R)} → ${ROADS[other].label} ${exitOn(x,other)})`+(mi!=null?` · ${mi<10?mi.toFixed(1):Math.round(mi)} mi ahead`:'')+` · switching takes ${x.timed?'':'~'}${x.sw||8} min`}));}
-  return out;}
- const box=$('summary');box.className='card summary';const other=t.legs.map(l=>l.road).find(r=>r!==R);
- if(!store.get('tt-key','')){box.replaceChildren(el('h2',{text:`Cameras ready for ${ROADS[R].label}`}),el('p',{text:'Add a free TomTom key in Settings to get delay alerts.'}));return;}
- if(state.incError&&!have){box.classList.add('warn');box.replaceChildren(el('h2',{text:'Delays unavailable'}),el('p',{text:state.incError}));return;}
- if(!have){box.replaceChildren(el('h2',{text:'Checking reported delays…'}));return;}
- const inc=increasing(t,dir);const real=vAhead.filter(i=>i.sev>=1).sort((a,b)=>inc?a.pos-b.pos:b.pos-a.pos);
- if(!real.length){box.classList.add('ok');const ob=roadBeyond(t,dir,other,{pos:inc?-1e9:1e9});
-  box.replaceChildren(el('h2',{text:`${ROADS[R].label} looks clear ahead`}),el('p',{class:'small',text:'No significant problems reported on your road in your direction.'+(ob.n?` (${ROADS[other].label} has ${ob.n} problem${ob.n>1?'s':''}, ≈ ${ob.delay} min.)`:'')}));return;}
- const n=real[0];const worst=real.reduce((m,i)=>Math.max(m,i.sev),0);box.classList.add(worst===2?'bad':'warn');
- const what=(n.closed?'Road closed':CAT[n.cat]||'Problem')+(n.delayMin?`, ≈ ${n.delayMin} min`:'');const near=nearestCam(t,R,n.head,travelDir(t,dir,R));const mm=near?mmOf(near.c):null;
- const dist=n.rel&&n.rel.near>0.3?` · ${n.rel.near<10?n.rel.near.toFixed(1):Math.round(n.rel.near)} mi ahead`:'';
- const h=[el('h2',{text:`Next trouble on ${ROADS[R].label}: ${what}`}),el('p',{text:`${mm!=null?'Near MM '+Math.round(mm):near?'Near '+near.c.desc:''}${dist}${n.ageMin!=null?` · started ${ago(n.ageMin)}`:''}`})];
- const x=crossoverBefore(t,dir,n);
- if(!x)h.push(el('p',{class:'note warnnote',text:`No crossover left before it. You will have to go through this one on ${ROADS[R].label}.`}));
- else{const mine=roadBeyond(t,dir,R,x),theirs=roadBeyond(t,dir,other,x);const cost=theirs.delay+theirs.closures*20+(x.sw||8),stay=mine.delay+mine.closures*20;
-  const mi=milesToStop(t,R,x);
-  h.push(el('p',{class:'note',text:`↪ Last place to switch: ${x.name}: take ${ROADS[R].label} ${exitOn(x,R)}, cross to ${ROADS[other].label} ${exitOn(x,other)}`+(mi!=null?` (${mi<10?mi.toFixed(1):Math.round(mi)} mi ahead)`:'')+'.'}),
-   el('p',{text:stay>=cost+swMin()?`Switching looks worth it: ${ROADS[R].label} past there ≈ ${stay} min of delay vs ${ROADS[other].label} ≈ ${theirs.delay} min + ${x.timed?'':'about '}${x.sw||8} min to cross over${x.timed?' (timed)':' (estimate)'}.`:`Probably not worth switching: ${beyondText(theirs,other)}, and crossing over takes ${x.timed?'':'about '}${x.sw||8} min${x.timed?' (timed)':' (estimate)'}.`}));}
- if(real.length>1)h.push(el('p',{class:'small',text:`${real.length-1} more problem${real.length>2?'s':''} further along ${ROADS[R].label}. See the cards below.`}));
- box.replaceChildren(...h);}
+  return out;}}
 
 /* ---------- ETA: miles left at highway speed + reported delays still ahead ---------- */
 const SPEED={I95:65,TPK:68,JTB:55};
@@ -802,6 +785,7 @@ function project(t,dir,i){i.proj=null;i.reachMin=null;if(i.unconfirmed||i.minor|
  p=Math.round(Math.max(0,Math.min(p,i.delayMin*3+10,i.delayMin+60))); // keep the guess from running away
  if(Math.abs(p-i.delayMin)>=2)i.proj=p;}
 function legMiles(t,road){const L=milesLine(t,road);return L.cum[L.cum.length-1]||0;}
+// ==================== Drive times ====================
 function eta(t,dir,useRoads,me,incs){
  const inc=increasing(t,dir),meOn=!!(me&&!me.off);let miles=0,driveMin=0,base=0;
  for(const l of t.legs){if(!useRoads.includes(l.road))continue;const len=legMiles(t,l.road);
@@ -837,6 +821,7 @@ function etaSplit(t,dir,me,incs,J){
  const side=(crossAhead?(J.sw||8):0)+(homeIsStart&&meOn?0:endMin(t,L,'TPK'))+(!homeIsStart&&meOn?0:endMin(t,0,'I95'));
  return {miles,driveMin,delayMin,closures,grew,side,total:driveMin+delayMin+side,fromStart:!meOn,J};}
 const hm=m=>{m=Math.round(m);return m<60?`${m} min`:`${Math.floor(m/60)} h ${String(m%60).padStart(2,'0')} min`;};
+const hhmm=d=>new Date(d).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}); // 5:31 PM
 const clock=m=>new Date(Date.now()+m*60000).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
 function etaBlock(t,dir,me,incs,have){
  const dest=(increasing(t,dir)?t.stops[t.stops.length-1]:t.stops[0]).name;
@@ -869,6 +854,7 @@ function thumb(c,caption){
  im.src=imgUrl(c);b.append(im);if(caption)b.append(el('span',{text:caption}));return b;}
 const ago=m=>m==null?'':m<1?'just now':m<60?`${m} min ago`:`${Math.floor(m/60)} h ${m%60} min ago`;
 
+// ==================== Drawing the screen: bars, problem cards ====================
 function render(){
  const t=trip(),dir=state.dir;
  // trip + direction buttons
@@ -879,7 +865,7 @@ function render(){
  updateMeta();
 
  const roads=t.legs.map(l=>l.road);
- const onRoad=onRoadOf(t),vis=r=>true;
+ const onRoad=onRoadOf(t);
  $('onSeg').classList.toggle('hidden',!t.parallel);
  if(t.parallel)$('onSeg').replaceChildren(el('span',{class:'onlbl',text:'I\'m on:'}),...roads.map(r=>el('button',{type:'button','aria-pressed':String(onRoad===r),text:ROADS[r].label,
   onclick:()=>{const v=state.on===r?'both':r;state.on=v;store.set('on',v);if(v!=='both'){state.road=r;store.set('road',r);}render();}})),
@@ -909,7 +895,7 @@ function render(){
  for(const i of incs)project(t,dir,i);
  const passed=ahead.filter(behindMe);const aheadNow=ahead.filter(i=>!behindMe(i));
  state.aheadAll=aheadNow;
- const vAhead=aheadNow.filter(i=>vis(i.road)),vPassed=passed.filter(i=>vis(i.road)),vMaybe=maybe.filter(i=>vis(i.road)),vOther=other.filter(i=>vis(i.road));
+ const vAhead=aheadNow,vPassed=passed,vMaybe=maybe,vOther=other;
  renderMe(t,dir,me);
  const order=sectionOrder(t,dir);
  const meSec=meOn?me.sec:null,isPast=s=>meSec!=null&&(increasing(t,dir)?s<meSec:s>meSec);
@@ -921,7 +907,7 @@ function render(){
  for(const i of aheadNow){dly[i.road][i.sec]+=i.delayMin;if(i.closed)cls[i.road][i.sec]++;}
 
  renderSummary(t,dir,have,aheadNow,sev,roads,onRoad,s=>isPast(s)||s===meSec);
- if(onRoad&&have&&store.get('tt-key',''))for(const n of renderOnRoad(t,dir,have,vAhead.filter(i=>i.road===onRoad),onRoad,true))$('summary').append(n);
+ if(onRoad&&have&&store.get('tt-key',''))for(const n of nextTrouble(t,dir,vAhead.filter(i=>i.road===onRoad),onRoad))$('summary').append(n);
  $('summary').prepend(etaBlock(t,dir,me,incs,have));
  {const nuke=have&&bothClosed(t,dir,aheadNow);const was=state.planCAuto;state.planCAuto=nuke;
   if(nuke&&(!was||Date.now()-state.planCAt>300e3||!state.planCData||state.planCData.dir!==dir))loadPlanC();
@@ -934,7 +920,7 @@ function render(){
   const work=R?incs.filter(i=>i.flRoadwork&&i.road===R&&mine(i)&&!behindMe(i)):incs.filter(i=>i.flRoadwork);
   if(!work.length)wb.classList.add('hidden');
   else{const tm=ms=>{const d=new Date(ms),now=new Date(),tmr=new Date(now.getTime()+864e5);
-     const hh=d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+     const hh=hhmm(d);
      return d.toDateString()===now.toDateString()?`today ${hh}`:d.toDateString()===tmr.toDateString()?`tomorrow ${hh}`:d.toLocaleDateString([],{month:'short',day:'numeric'})+' '+hh;};
    // hours FDOT writes in the text, e.g. "from 9:00 PM to 5:00 AM" / "9 PM - 5 AM"
    const T='(\\d{1,2}(?::\\d{2})?\\s*[ap]\\.?\\s?m\\.?)',win=d=>{const m=new RegExp(T+'\\s*(?:to|until|thru|through|-|–)\\s*'+T,'i').exec(d);const f=x=>x.replace(/\s+/g,' ').replace(/\.$/,'').toUpperCase();return m?`${f(m[1])}–${f(m[2])}`:'';};
@@ -957,7 +943,6 @@ function render(){
  const secW=i=>{const a=t.stops[i],b=t.stops[i+1];return t.parallel&&(a.on||b.on)?0.25:1;};
  const wTot=order.reduce((x,i)=>x+secW(i),0),pctAt=k=>order.slice(0,k).reduce((x,i)=>x+secW(i),0)/wTot*100;
  for(const r of roads){
-  if(!vis(r))continue;
   if(!t.parallel&&r!=='I95')continue; // series trip: one combined row
   const row=el('div',{class:'striprow'},el('span',{class:'lbl',text:t.parallel?ROADS[r].label:'Route'}));
   const cells=el('div',{class:'cells'});
@@ -1000,12 +985,11 @@ function render(){
   // commute: each crossover shows how long switching roads takes there (green = timed on a real drive, grey ~ = estimate)
   for(let k=1;k<n;k++){const st=t.stops[inc?k:n-k];const xt=t.parallel&&!st.on?el('small',{class:st.timed?'timed':'',text:`${st.timed?'':'~'}${st.sw||8} min`}):null;
    const sp=el('span',{title:st.name+(st.ex?' · '+st.ex:'')+(xt?` · switching roads takes ${st.timed?'':'about '}${st.sw||8} min${st.timed?' (timed)':' (estimate)'}`:'')},st.short||st.name,xt);
-   sp.style.left=pctAt(k)+'%';if(pctAt(k)>90)sp.classList.add('last');else if(pctAt(k)<10)sp.classList.add('first');if(n>(t.parallel?6:7)&&!(k%2))sp.classList.add('low');
+   sp.style.left=pctAt(k)+'%';if(pctAt(k)>94)sp.classList.add('last');else if(pctAt(k)<6)sp.classList.add('first');if(n>(t.parallel?6:7)&&!(k%2))sp.classList.add('low');
    labs.append(el('i',{class:'tickmark',style:`left:${pctAt(k)}%`}),sp);}
   strip.prepend(el('div',{class:'striprow breakrow'},el('span',{class:'lbl'}),labs)); // above the blocks, so the You bar can't push it down
   const a0=t.stops[inc?0:n],a1=t.stops[inc?n:0];
   strip.append(el('div',{class:'stops'},el('span',{text:'Start: '+a0.name}),el('span',{text:'→'}),el('span',{text:'End: '+a1.name})));}
- $('tripNotes').replaceChildren(); // notes removed by request: the bars say it
 
  // incidents
  const list=$('incList');list.replaceChildren();
@@ -1069,7 +1053,7 @@ function incCard(t,dir,i,otherSide){
  if(i.desc.length)facts.push(i.desc.join('; '));
  if(i.delayMin>0)facts.push(`≈ ${i.delayMin} min delay`);
  if(i.lenMi>=0.2)facts.push(`backup ≈ ${i.lenMi.toFixed(1)} mi`);
- const clk=ms=>new Date(ms).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})+(Date.now()-ms>20*3600e3?' '+new Date(ms).toLocaleDateString([],{month:'short',day:'numeric'}):'');
+ const clk=ms=>hhmm(ms)+(Date.now()-ms>20*3600e3?' '+new Date(ms).toLocaleDateString([],{month:'short',day:'numeric'}):'');
  if(i.src==='fl511'){ // FDOT reports: when it was reported, and when the traffic center last touched it (fresh = someone's watching it)
   if(i.ageMin!=null)facts.push(i.ageMin<0?`scheduled to start ${clk(Date.now()-i.ageMin*60000)}`:`reported ${clk(Date.now()-i.ageMin*60000)} (${ago(i.ageMin)})`);
   if(isFinite(i.lastRep))facts.push(`FDOT updated ${ago(Math.round((Date.now()-i.lastRep)/60000))}`);}
@@ -1089,6 +1073,7 @@ function incCard(t,dir,i,otherSide){
  return card;
 }
 
+// ==================== Route suggestion ====================
 function renderSummary(t,dir,have,ahead,sev,roads,onRoad,locked){
  const box=$('summary');box.className='card summary';
  const key=store.get('tt-key','');
@@ -1156,6 +1141,7 @@ function renderSummary(t,dir,have,ahead,sev,roads,onRoad,locked){
  box.replaceChildren(...h);
 }
 
+// ==================== Cameras ====================
 function renderCams(t,dir,roads,sev,have){
  const roadSeg=$('roadSeg');
  if(t.parallel){roadSeg.classList.remove('hidden');if(!roads.includes(state.road))state.road=roads[0];
@@ -1198,10 +1184,11 @@ function refreshImages(){state.imgStamp=Date.now();
   const r=im.getBoundingClientRect();if(r.bottom<-200||r.top>innerHeight+600)return; // only what's on or near screen
   const pre=new Image();pre.onload=()=>{im.src=pre.src;};pre.src=imgUrl(c);});
  updateMeta();}
-function updateMeta(){const parts=[];if(state.incAt&&store.get('tt-key',''))parts.push('Delays '+new Date(state.incAt).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}));
- if(state.flow&&state.flow.at&&store.get('tt-key',''))parts.push('Speeds '+new Date(state.flow.at).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})+(state.flow.err?' (partial)':''));
- if(state.fl&&state.fl.at)parts.push('FL511 '+new Date(state.fl.at).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})+(state.fl.stale||state.fl.err?' (stale)':''));
- parts.push('Images '+new Date(state.imgStamp).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}));$('updatedLine').textContent=parts.join(' · ');}
+// ==================== Status line, buttons, Settings, refresh timers ====================
+function updateMeta(){const parts=[];if(state.incAt&&store.get('tt-key',''))parts.push('Delays '+hhmm(state.incAt));
+ if(state.flow&&state.flow.at&&store.get('tt-key',''))parts.push('Speeds '+hhmm(state.flow.at)+(state.flow.err?' (partial)':''));
+ if(state.fl&&state.fl.at)parts.push('FL511 '+hhmm(state.fl.at)+(state.fl.stale||state.fl.err?' (stale)':''));
+ parts.push('Images '+hhmm(state.imgStamp));$('updatedLine').textContent=parts.join(' · ');}
 
 /* ---------- dialogs ---------- */
 let dlgCam=null;
@@ -1232,11 +1219,11 @@ $('myWay').onchange=e=>{store.set('myway',e.target.checked?'1':'0');render();};
 $('showOffline').onchange=()=>render();
 $('refreshBtn').onclick=()=>{refreshImages();fetchIncidents();};
 $('stripRefresh').onclick=async()=>{const b=$('stripRefresh');if(b.disabled)return;b.disabled=true;b.textContent='Refreshing…';
- try{refreshImages();await fetchIncidents();}finally{b.textContent='✓ '+new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+ try{refreshImages();await fetchIncidents();}finally{b.textContent='✓ '+hhmm(Date.now());
   setTimeout(()=>{b.textContent='↻ Refresh';b.disabled=false;},2500);}};
 
 /* ---------- morning view: clock, and a full reload every 6 h to pick up app updates ---------- */
-if(KIOSK){const tick=()=>{$('kclock').textContent=new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});};tick();setInterval(tick,15e3);
+if(KIOSK){const tick=()=>{$('kclock').textContent=hhmm(Date.now());};tick();setInterval(tick,15e3);
  setTimeout(()=>location.reload(),6*3600e3);}
 
 /* ---------- timers: only while the app is on screen ---------- */

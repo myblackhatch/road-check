@@ -10,6 +10,17 @@ for line in (B/'cameras.txt').read_text().splitlines():
     rows.append([road, cid, desc, d, float(lat), float(lon), int(chan), fl])
 html = (B/'app.html').read_text().replace('__CAMERAS__', json.dumps(rows, separators=(',',':')))
 assert '__CAMERAS__' not in html
+# Smaller download: drop whole-line // comments from the script (they stay in src/app.html).
+import re as _re
+_i=html.index('<script>')
+_js=html[_i:]
+_lines=_js.split('\n')
+# skip lines inside multi-line template strings: only strip when the count of backticks so far is even
+_out=[];_ticks=0
+for _l in _lines:
+    if _ticks%2==0 and _re.match(r'\s*//',_l): continue
+    _out.append(_l); _ticks+=_l.count('`')
+html=html[:_i]+'\n'.join(_out)
 (D/'index.html').write_text(html)
 (D/'manifest.webmanifest').write_text(json.dumps({
   "name":"Road Check","short_name":"Road Check","description":"Pre-drive check of FL511 cameras and reported delays",
@@ -17,7 +28,7 @@ assert '__CAMERAS__' not in html
   "icons":[{"src":"icon-192.png","sizes":"192x192","type":"image/png"},{"src":"icon-512.png","sizes":"512x512","type":"image/png"},
            {"src":"icon-512-maskable.png","sizes":"512x512","type":"image/png","purpose":"maskable"}]}, indent=1))
 (D/'sw.js').write_text("""// Road Check service worker: keeps the app itself available; never caches camera images or traffic data.
-const SHELL='road-check-v4.50';
+const SHELL='road-check-v4.51';
 const FILES=['./','./index.html','./manifest.webmanifest','./icon-192.png','./icon-512.png','./apple-touch-icon.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(SHELL).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting()));});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==SHELL).map(k=>caches.delete(k)))).then(()=>self.clients.claim()));});

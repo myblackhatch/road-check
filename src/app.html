@@ -248,13 +248,15 @@ footer{color:var(--muted);font-size:12px;padding:16px 0 40px;border-top:1px soli
 
 <script>
 'use strict';
-const APP_VERSION='4.48';
+const APP_VERSION='4.49';
 // [road, FDOT id, description, direction, lat, lon, image channel] — backup copy of FDOT's FL511 camera layer.
 const BAKED=__CAMERAS__;
 const BAKED_DATE='Nov 24, 2026';
 const ARC='https://services.arcgis.com/3wFbqsFPLeKqOlIK/arcgis/rest/services/FL511_Traffic_Cameras/FeatureServer/0/query';
 const IMG_OK=/^https:\/\/(images-dis|snapshots)\.divas\.cloud\//;
 
+// Only suggest switching highways when it saves at least this many minutes (your rule: under 10 isn't worth the hassle).
+const SWITCH_MIN=10;
 const ROADS={
  I95:{label:'I-95',where:"HIGHWAY='I-95' AND LATITUDE BETWEEN 26.4 AND 30.3",axis:'lat',aliases:['I95']},
  TPK:{label:'Turnpike',where:"HIGHWAY='Floridas Turnpike' AND LATITUDE BETWEEN 26.4 AND 27.5",axis:'lat',aliases:['FL91','SR91','TPKE','FLTPKE','TURNPIKE','FLORIDASTURNPIKE']},
@@ -776,7 +778,7 @@ function renderOnRoad(t,dir,have,vAhead,R,extra){
  else{const mine=roadBeyond(t,dir,R,x),theirs=roadBeyond(t,dir,other,x);const cost=theirs.delay+theirs.closures*20+(x.sw||8),stay=mine.delay+mine.closures*20;
   const mi=milesToStop(t,R,x);
   h.push(el('p',{class:'note',text:`↪ Last place to switch: ${x.name}: take ${ROADS[R].label} ${exitOn(x,R)}, cross to ${ROADS[other].label} ${exitOn(x,other)}`+(mi!=null?` (${mi<10?mi.toFixed(1):Math.round(mi)} mi ahead)`:'')+'.'}),
-   el('p',{text:stay>cost+3?`Switching looks worth it: ${ROADS[R].label} past there ≈ ${stay} min of delay vs ${ROADS[other].label} ≈ ${theirs.delay} min + ${x.timed?'':'about '}${x.sw||8} min to cross over${x.timed?' (timed)':' (estimate)'}.`:`Probably not worth switching: ${beyondText(theirs,other)}, and crossing over takes ${x.timed?'':'about '}${x.sw||8} min${x.timed?' (timed)':' (estimate)'}.`}));}
+   el('p',{text:stay>=cost+SWITCH_MIN?`Switching looks worth it: ${ROADS[R].label} past there ≈ ${stay} min of delay vs ${ROADS[other].label} ≈ ${theirs.delay} min + ${x.timed?'':'about '}${x.sw||8} min to cross over${x.timed?' (timed)':' (estimate)'}.`:`Probably not worth switching: ${beyondText(theirs,other)}, and crossing over takes ${x.timed?'':'about '}${x.sw||8} min${x.timed?' (timed)':' (estimate)'}.`}));}
  if(real.length>1)h.push(el('p',{class:'small',text:`${real.length-1} more problem${real.length>2?'s':''} further along ${ROADS[R].label}. See the cards below.`}));
  box.replaceChildren(...h);}
 
@@ -1124,17 +1126,17 @@ function renderSummary(t,dir,have,ahead,sev,roads,onRoad,locked){
   const legs=[];let cur=mix[0],startK=0;for(let k=1;k<=mix.length;k++){if(k===mix.length||mix[k]!==cur){legs.push({road:cur,from:order[startK]});cur=mix[k];startK=k;}}
   const at=l=>t.stops[increasing(t,dir)?l.from:l.from+1];
   if(tot(A)<3&&tot(B)<3)h.push(el('h2',{text:`Stay on ${ROADS[R].label}`}),el('p',{text:'Both roads look clear in your direction.'}));
-  else if(switches&&best+3<mine){const first=legs[1];const x=at(first);
+  else if(switches&&best+SWITCH_MIN<=mine){const first=legs[1];const x=at(first);
    h.push(el('h2',{text:`Switch to ${ROADS[first.road].label} at ${x.name}`}),
     el('p',{text:`${ROADS[R].label} ${exitOn(x,R)} → ${ROADS[first.road].label} ${exitOn(x,first.road)}, switching takes ${x.timed?'':'about '}${x.sw||8} min${x.timed?' (timed)':''}.`+(legs.length>2?` Then back to ${ROADS[legs[2].road].label} at ${at(legs[2]).name}.`:'')}),
     el('p',{class:'small',text:`Saves ≈ ${Math.round(mine-best)} min vs staying on ${ROADS[R].label} (reported delays, weighted up for crashes, closures and fresh incidents, plus switching time).`}));}
-  else h.push(el('h2',{text:`Stay on ${ROADS[R].label}`}),el('p',{text:tot(O)>=tot(R)?`${ROADS[O].label} has as much or more trouble ahead.`:`${ROADS[O].label} has less reported trouble, but switching doesn't pay off once you count the crossover time and where that road's problems are.`}),
+  else h.push(el('h2',{text:`Stay on ${ROADS[R].label}`}),el('p',{text:tot(O)>=tot(R)?`${ROADS[O].label} has as much or more trouble ahead.`:`${ROADS[O].label} has less reported trouble, but switching wouldn't save ${SWITCH_MIN}+ minutes once you count the crossover.`}),
    el('p',{class:'small',text:`Delays ahead: ${ROADS[R].label} ≈ ${Math.round(tot(R))}, ${ROADS[O].label} ≈ ${Math.round(tot(O))} weighted min.`}));
   const freshOnes=ahead.filter(i=>i.fresh);
   if(freshOnes.length)h.push(el('p',{class:'note warnnote',text:`${freshOnes.length} new serious incident${freshOnes.length>1?'s':''} (under 45 min old). Reported delay may not have caught up yet, so look at the camera.`}));
   box.replaceChildren(...h);return;}
  if(tot(A)<3&&tot(B)<3){h.push(el('h2',{text:'Both roads look clear'}),el('p',{text:'No significant problems reported on I-95 or the Turnpike in your direction.'}));}
- else if(switches&&mixCost+3<totE(bestRoad)){
+ else if(switches&&mixCost+SWITCH_MIN<=totE(bestRoad)){
   const legs=[];let cur=mix[0],startK=0;
   for(let k=1;k<=mix.length;k++){if(k===mix.length||mix[k]!==cur){legs.push({road:cur,from:order[startK],to:order[k-1]});cur=mix[k];startK=k;}}
   const steps=legs.map((l,n)=>{const st=n===0?'Start on':'switch to';
